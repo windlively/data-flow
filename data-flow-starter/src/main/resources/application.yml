@@ -1,6 +1,0 @@
-spring:
-  application:
-    name: data-flow
-server:
-  servlet:
-    context-path: /data-flow

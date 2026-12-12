@@ -1,8 +1,7 @@
 package ink.windlively.dataflow.server;
 
-import com.google.common.collect.Lists;
 import ink.windlively.dataflow.interceptor.HttpInvokeInterceptor;
-import ink.windlively.dataflow.server.entity.DefaultServerConfig;
+import ink.windlively.dataflow.server.runtime.DefaultServerConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,10 +13,10 @@ import org.springframework.lang.Nullable;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import springfox.documentation.swagger2.annotations.EnableSwagger2;
 
-import javax.servlet.http.HttpServletRequest;
-import javax.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
 import java.util.Properties;
 
 @Slf4j
@@ -28,7 +27,6 @@ import java.util.Properties;
         DataSourceAutoConfiguration.class
 })
 @EnableConfigurationProperties(DefaultServerConfig.class)
-@EnableSwagger2
 public class DataFlowApplication implements WebMvcConfigurer {
 
     public DataFlowApplication(DefaultServerConfig defaultServerConfig) {
@@ -37,7 +35,7 @@ public class DataFlowApplication implements WebMvcConfigurer {
 
     public static void main(String[] args) {
         String env = System.getProperty("env");
-        if (!Lists.newArrayList("FAT", "UAT", "PRO").contains(env)) {
+        if (!List.of("FAT", "UAT", "PRO").contains(env)) {
             log.warn("no env arg found, set default to FAT");
             env = "FAT";
         }

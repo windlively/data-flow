@@ -1,4 +1,3 @@
-version: '3.7'
 networks:
   data_flow_cluster:
     name: data_flow_cluster
@@ -6,7 +5,10 @@ networks:
 services:
   #实例1
   data_flow_1:
-    image: windlively/data-flow-server
+    image: windlively/data-flow-server:latest
+    build:
+      context: ../..
+      dockerfile: src/main/docker/Dockerfile
     restart: always
     container_name: data_flow_1
     ports:
@@ -20,7 +22,7 @@ services:
       - data_flow_cluster
   #实例2
   data_flow_2:
-    image: windlively/data-flow-server
+    image: windlively/data-flow-server:latest
     restart: always
     container_name: data_flow_2
     ports:
@@ -34,7 +36,7 @@ services:
       - data_flow_cluster
   #实例3
   data_flow_3:
-    image: windlively/data-flow-server
+    image: windlively/data-flow-server:latest
     restart: always
     container_name: data_flow_3
     ports:

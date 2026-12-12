@@ -46,10 +46,11 @@ spring:
   h2:
     console:
       enabled: true
-  redis:
-    port: 6380
-#    password: 58603924715
-#    host: 127.0.0.1
+  data:
+    redis:
+      port: 6380
+#      password: 58603924715
+#      host: 127.0.0.1
   profiles:
     active: FAT
 #  kafka:
@@ -62,6 +63,8 @@ spring:
 #      value-deserializer: ink.andromeda.dataflow.util.kafka.serialize.OGGMessageDeserializer
 data-flow:
   enable: true
+  server:
+    modify-config-with-http: false
 #  mq-instances:
 #    - name: to_kafka
 #      type: kafka

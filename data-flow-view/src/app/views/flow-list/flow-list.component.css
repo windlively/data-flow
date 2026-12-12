@@ -1,0 +1,213 @@
+:host { display: block; --wire: #d6d9e0; --spark: #2563eb; }
+:host-context(html[data-theme=dark]) { --wire: #343741; --spark: #60a5fa; }
+
+.panel + .panel { margin-top: 16px; }
+
+.canvas {
+  position: relative;
+  padding: 18px 18px 46px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: radial-gradient(#e0e2e8 0.9px, transparent 1px) 0 0/18px 18px, #fafafa;
+  scrollbar-width: none;
+}
+:host-context(html[data-theme=dark]) .canvas {
+  background: radial-gradient(var(--line-strong) 0.9px, transparent 1px) 0 0/18px 18px, var(--surface-2);
+}
+.canvas::-webkit-scrollbar { display: none; }
+.graph { position: relative; margin: 0 auto; }
+
+.wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.edge { fill: none; stroke: var(--wire); stroke-width: 1.5; }
+.edge-run {
+  fill: none;
+  stroke: var(--spark);
+  stroke-width: 1.5;
+  opacity: 0.45;
+  stroke-linecap: round;
+  stroke-dasharray: 5 9;
+  animation: wire-run 1.6s linear infinite;
+}
+.edge-run.on { opacity: 1; stroke-width: 2.2; stroke-dasharray: 7 7; animation-duration: 1s; }
+
+.card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  box-shadow: var(--shadow-xs);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.card > b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.card > small {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.card .meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+.card > b, .card > small { flex: none; }
+.card .meta flow-icon { width: 13px; height: 13px; flex: none; color: var(--blue); }
+.card .meta em {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 600;
+}
+.meta em.ok { color: var(--green); background: var(--green-soft); }
+.meta em.off { color: var(--muted); background: var(--surface-3); }
+
+.step-card { cursor: pointer; }
+.step-card:hover {
+  z-index: 2;
+  border-color: var(--line-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(16, 18, 24, 0.08);
+}
+.step-card.selected {
+  z-index: 2;
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14), 0 8px 20px rgba(37, 99, 235, 0.1);
+}
+.step-card.inactive { border-style: dashed; background: var(--surface-2); }
+.step-card.inactive > b { color: var(--muted); }
+.step-card.inactive .meta flow-icon { color: var(--faint); }
+.step-card.sink { border-color: rgba(15, 145, 98, 0.35); }
+.step-card.sink .meta flow-icon { color: var(--green); }
+
+.lane-head { position: absolute; display: flex; align-items: center; gap: 7px; z-index: 1; white-space: nowrap; }
+.lane-head flow-icon { width: 15px; height: 15px; flex: none; color: var(--blue); }
+.lane-head b { font-size: 12.5px; font-weight: 600; }
+.lane-head > span { padding-left: 7px; border-left: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+.lane-head .text { margin-left: 2px; font-size: 11.5px; }
+.lane-head a.text { gap: 2px; }
+.lane-head a.text flow-icon { width: 12px; height: 12px; color: currentColor; }
+
+.canvas-hint {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  box-shadow: var(--shadow-xs);
+}
+.canvas-hint flow-icon { width: 12px; height: 12px; }
+.canvas-hint .swipe { display: none; }
+
+.drawer {
+  position: fixed;
+  z-index: 20;
+  right: 24px;
+  top: 84px;
+  width: 380px;
+  max-height: calc(100vh - 116px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+.drawer header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.drawer header p { font-size: 11px; letter-spacing: 0.04em; font-weight: 600; color: var(--faint); }
+.drawer header h3 { margin-top: 3px; font-size: 16px; color: var(--ink); }
+.drawer header button.icon {
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--muted);
+}
+.drawer .tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 18px 0; }
+.drawer .tags span { padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 550; color: var(--muted); background: var(--surface-2); }
+.drawer .tags .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.drawer .tags .ok { color: var(--green); background: var(--green-soft); }
+.drawer .tags .off { color: var(--amber); background: var(--amber-soft); }
+.drawer .dest { padding: 12px 18px 0; font-size: 12px; color: var(--muted); }
+.drawer .dest b { font-weight: 600; color: var(--ink); }
+.drawer pre.json {
+  margin: 14px 18px 18px;
+  padding: 14px 16px;
+  max-height: 52vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace;
+  scrollbar-width: none;
+}
+.drawer pre.json::-webkit-scrollbar { display: none; }
+.drawer .no-config {
+  margin: 14px 18px 18px;
+  padding: 14px 16px;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+}
+
+@keyframes wire-run { to { stroke-dashoffset: -28; } }
+
+:host-context(html[data-theme=dark]) .step-card.sink { border-color: rgba(52, 211, 153, 0.35); }
+:host-context(html[data-theme=dark]) .step-card.sink .meta flow-icon { color: var(--green); }
+
+@media (max-width: 800px) {
+  .canvas { padding: 12px 12px 36px; }
+  .canvas-hint { left: 12px; bottom: 10px; }
+  .canvas-hint .static { display: none; }
+  .canvas-hint .swipe { display: inline; }
+  .drawer { left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 64vh; }
+}

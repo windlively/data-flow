@@ -1,23 +1,21 @@
-export class AppStatusData {
+export type Counts = Record<string, number>;
 
-  msgReceivedCount: object;
-
-  msgProcessedCount: object;
-
-  inflowCount: object;
-
-  successfulCount: object;
-
-  failureCount: object;
-
-  historyReceivedCount: object;
-
+export interface AppStatusData {
+  msgReceivedCount: Counts;
+  msgProcessedCount: Counts;
+  inflowCount: Counts;
+  successfulCount: Counts;
+  failureCount: Counts;
   timestamp: number;
-
-  static isEmpty = (statusData: AppStatusData): boolean => {
-    return Object.keys(statusData.msgReceivedCount).length === 0
-  }
-
 }
 
+export function total(counts: Counts): number {
+  return Object.values(counts).reduce((sum, value) => sum + value, 0);
+}
 
+export function rate(current: Counts, previous: Counts, elapsedMs: number): number {
+  if (elapsedMs <= 0) return 0;
+  const delta = Object.entries(current).reduce((sum, [key, value]) =>
+    sum + Math.max(0, value - (previous[key] ?? 0)), 0);
+  return Math.round(delta * 100000 / elapsedMs) / 100;
+}

@@ -1,6 +1,0 @@
-{
-  "/data-flow": {
-    "target": "http://localhost:10022",
-    "changeOrigin": true
-  }
-}

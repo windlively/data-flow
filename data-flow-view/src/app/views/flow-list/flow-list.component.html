@@ -1,7 +1,74 @@
-<div>
-  <div *ngFor="let chartOption of chartOptionList" style="position: relative; height: fit-content; overflow-x: auto; margin: 0">
-    <div echarts [options]="chartOption" style="height: fit-content; min-width: 800px"
-         [initOpts]="chartOption['initOpts']">
-    </div>
+<section class="heading">
+  <div>
+    <h1>数据流拓扑</h1>
+    <p>{{groups().length}} 个源表 · {{total()}} 条数据流</p>
   </div>
-</div>
+  <div class="actions">
+    <input type="search" class="search" placeholder="搜索源表、数据流、节点或目标" aria-label="搜索拓扑"
+           [value]="focus() || query()" (input)="search(input.value)" #input>
+    <button class="icon" title="刷新拓扑" (click)="app.refreshAllFlowConfigList(); selected.set(undefined)"><flow-icon name="refresh"/></button>
+    @if (focus()) { <a class="btn" routerLink="/flow-list">查看全部</a> }
+  </div>
+</section>
+@for (graph of graphs(); track graph.namespace) {
+  <section class="panel">
+    <div class="canvas">
+      <div class="graph" [style.width.px]="graph.width" [style.height.px]="graph.height">
+        <svg class="wires" [attr.width]="graph.width" [attr.height]="graph.height"
+             [attr.viewBox]="'0 0 ' + graph.width + ' ' + graph.height" aria-hidden="true">
+          @for (edge of graph.edges; track $index) {
+            <path class="edge" [attr.d]="edge.d"/>
+            <path class="edge-run" [class.on]="selected()?.id === edge.flowId" [attr.d]="edge.d"/>
+          }
+        </svg>
+        <div class="card source-card" [style.left.px]="graph.source.x" [style.top.px]="graph.source.y"
+             [style.width.px]="graph.source.w" [style.height.px]="graph.source.h">
+          <span class="meta"><flow-icon name="database"/>源表<em class="ok">{{graph.source.badge}}</em></span>
+          <b [title]="graph.source.title">{{graph.source.title}}</b>
+          <small>{{graph.source.subtitle}}</small>
+        </div>
+        @for (lane of graph.lanes; track lane.flowId + lane.nodeName) {
+          <div class="lane-head" [style.left.px]="lane.x" [style.top.px]="lane.y - 28">
+            <flow-icon name="topology"/><b>{{lane.flowId}}</b><span>{{lane.nodeName}} · {{lane.count}} 个步骤</span>
+            <button class="text" (click)="editor.open(lane.flow)">{{app.state.readOnly() ? '查看配置' : '编辑配置'}}</button>
+            <a class="text" routerLink="/executions" [queryParams]="{flow:lane.flowId}">执行记录<flow-icon name="more"/></a>
+          </div>
+        }
+        @for (node of graph.nodes; track node.flowId + node.nodeName + node.stepKey) {
+          <button type="button" class="card step-card" [class.inactive]="node.inactive" [class.sink]="node.sink"
+                  [class.selected]="isSelected(node)" [style.left.px]="node.x" [style.top.px]="node.y"
+                  [style.width.px]="node.w" [style.height.px]="node.h" [attr.aria-pressed]="isSelected(node)"
+                  [title]="node.subtitle" (click)="pick(node)">
+            <span class="meta"><flow-icon [name]="node.icon"/>{{node.meta}}
+              @if (node.sink) { <em class="ok">输出</em> } @else if (node.inactive) { <em class="off">未启用</em> }</span>
+            <b>{{node.title}}</b>
+            <small>{{node.subtitle}}</small>
+          </button>
+        }
+      </div>
+      <p class="canvas-hint"><flow-icon name="arrow"/><span class="static">点击节点查看配置 · 数据沿连线实时流动</span><span class="swipe">左右滑动查看完整拓扑</span></p>
+    </div>
+  </section>
+} @empty {
+  @if (!app.loadError()) {
+    <div class="panel empty">{{!app.loaded() ? '正在加载配置…' : query() || focus() ? '没有匹配的数据流' : '暂无数据流配置'}}</div>
+  }
+}
+@if (selected(); as detail) {
+  <aside class="drawer">
+    <header>
+      <div><p>步骤检查器</p><h3>{{detail.name || detail.key}}</h3></div>
+      <button class="icon" title="关闭" (click)="selected.set(undefined)"><flow-icon name="close"/></button>
+    </header>
+    <div class="tags">
+      <span>{{detail.id}}</span><span>{{detail.node}}</span><span class="mono">{{detail.key}}</span>
+      @if (detail.disabled) { <span class="off">未启用</span> } @else { <span class="ok">启用中</span> }
+    </div>
+    @if (detail.destination) { <p class="dest">输出目标 <b>{{detail.destination}}</b></p> }
+    @if (hasParams(detail.value)) {
+      <pre class="json">{{detail.value | json}}</pre>
+    } @else {
+      <p class="no-config">无额外参数 · 该步骤启用后直接生效</p>
+    }
+  </aside>
+}

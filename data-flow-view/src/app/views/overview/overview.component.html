@@ -1,0 +1,211 @@
+<div class="heading">
+  <div>
+    <h1>运行概览</h1>
+    <p class="live" [class.stale]="source.error() || !source.data()">当前实例 ·
+      @if (source.data(); as data) { {{data.timestamp | date:'HH:mm:ss'}} 更新 }
+      @else { 正在获取运行数据 }
+    </p>
+  </div>
+  <div class="actions">
+    <div class="segments" aria-label="统计窗口">
+      @for (min of windows; track min) {
+        <button [attr.aria-pressed]="minutes() === min" (click)="minutes.set(min)">近 {{min}} 分钟</button>
+      }
+    </div>
+    <button class="icon" aria-label="刷新概览" title="刷新概览" (click)="source.refresh()"><flow-icon name="refresh"/></button>
+  </div>
+</div>
+
+@if (source.error()) { <div class="notice" role="alert">无法更新概览，{{source.error()}}</div> }
+
+@if (source.data(); as data) {
+  <div class="editorial-grid">
+    <!-- Left Column: Hero KPI Card + Distribution -->
+    <div class="col-left">
+      <section class="panel hero-kpi">
+        <div class="card-head">
+          <div>
+            <h2>执行成功率</h2>
+            <p class="sub">近 {{minutes()}} 分钟 · {{samples().length}} 秒采样</p>
+          </div>
+          <span class="chip" [class]="healthTone().cls">{{healthTone().label}}</span>
+        </div>
+
+        <div class="hero-number">
+          <strong>{{stats().successRate === null ? '—' : (stats().successRate | number:'1.0-1') + '%'}}</strong>
+        </div>
+
+        <p class="hero-desc">
+          覆盖 {{activeFlowCount()}} 条活跃数据流，累计执行 {{stats().count | number}} 次。
+        </p>
+
+        <div class="target-bar">
+          <div class="hatched-track" aria-hidden="true">
+            <div class="hatched-fill" [style.width.%]="stats().successRate ?? 0"></div>
+            <span class="target-mark"></span>
+          </div>
+          <div class="target-labels">
+            <span>0%</span>
+            <span>目标 99%</span>
+          </div>
+        </div>
+
+        <div class="kpi-rows">
+          <div class="kpi-row">
+            <span>执行总量</span>
+            <div class="kpi-val">
+              <b>{{stats().count | number}}</b>
+              <em>次</em>
+            </div>
+          </div>
+          <div class="kpi-row">
+            <span>平均吞吐量</span>
+            <div class="kpi-val">
+              <b>{{stats().throughput | number:'1.0-2'}}</b>
+              <em>次/s</em>
+              <span class="mini-pill">峰值 {{peakThroughput() | number}}</span>
+            </div>
+          </div>
+          <div class="kpi-row">
+            <span>平均耗时</span>
+            <div class="kpi-val">
+              <b>{{stats().latency === null ? '—' : (stats().latency | number:'1.2-2')}}</b>
+              <em>ms</em>
+              <span class="mini-pill" [class]="latencyTone().cls">{{latencyTone().label}}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel distribution">
+        <div class="panel-head">
+          <div>
+            <h2>数据流占比</h2>
+            <p class="sub">窗口内执行次数分布</p>
+          </div>
+          <a class="text" routerLink="/flow-list">拓扑<flow-icon name="more"/></a>
+        </div>
+        @if (parts().length) {
+          <div class="seg-bar" aria-hidden="true">
+            @for (part of parts(); track part.name) {
+              <span [style.flexGrow]="part.share" [style.background]="part.color" [title]="part.name"></span>
+            }
+          </div>
+          <div class="breakdown">
+            @for (part of parts(); track part.name) {
+              <a [routerLink]="part.name === '其他' ? '/flow-list' : '/executions'" [queryParams]="part.name === '其他' ? {} : {flow:part.name}">
+                <i [style.background]="part.color"></i>
+                <span class="name">{{part.name}}</span>
+                <b>{{part.value | number}}</b>
+                <em class="share">{{part.share * 100 | number:'1.0-1'}}%</em>
+              </a>
+            }
+          </div>
+        } @else {
+          <div class="empty">此时间段内暂无执行</div>
+        }
+      </section>
+    </div>
+
+    <!-- Center Column: Spacious Trend Chart + Callout -->
+    <section class="panel trend">
+      <div class="panel-head">
+        <div>
+          <h2>执行趋势</h2>
+          <p class="sub">每秒吞吐量与平均处理耗时变化</p>
+        </div>
+        <div class="legend">
+          <a class="pill-link" routerLink="/executions" [queryParams]="{outcome:'FILTERED'}">过滤 <b>{{stats().filtered | number}}</b></a>
+          <a class="pill-link" routerLink="/executions" [queryParams]="{outcome:'FAILED'}" [class.danger]="stats().failed">失败 <b>{{stats().failed | number}}</b></a>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        @if (samples().length > 1) {
+          <div echarts [options]="baseChart()" [merge]="graph()" aria-label="每秒执行次数和平均耗时趋势"></div>
+        } @else {
+          <div class="empty">正在采集执行数据…</div>
+        }
+      </div>
+
+      <div class="trend-callout">
+        <b>{{stats().failed > 0 ? '检测到异常耗时或失败波动' : '当前窗口链路运行平稳'}}</b>
+        <p>
+          平均吞吐 {{stats().throughput | number:'1.0-2'}} 次/s（峰值 {{peakThroughput() | number}} 次/s），平均处理耗时
+          {{stats().latency === null ? '—' : (stats().latency | number:'1.2-2') + ' ms'}}。
+        </p>
+      </div>
+    </section>
+
+    <!-- Right Column: Atmospheric Spotlight + Needs Attention -->
+    <div class="col-right">
+      <section class="spotlight" [class.has-alert]="stats().failed > 0">
+        <div class="spotlight-top">
+          <span class="spotlight-badge"><flow-icon name="sparkle"/>{{spotlight().badge}}</span>
+          <span class="spotlight-meta">近 {{minutes()}} 分钟</span>
+        </div>
+        <div class="spotlight-hero">
+          <strong>{{spotlight().hero}}</strong>
+          <span>{{spotlight().unit}}</span>
+        </div>
+        <h3>{{spotlight().title}}</h3>
+        <p>{{spotlight().desc}}</p>
+        <a class="spotlight-cta" [routerLink]="spotlight().link" [queryParams]="spotlight().params">
+          {{spotlight().cta}}<flow-icon name="more"/>
+        </a>
+      </section>
+
+      <section class="panel needs">
+        <div class="panel-head">
+          <div>
+            <h2>运行摘要</h2>
+            <p class="sub">快捷定位关键状态</p>
+          </div>
+        </div>
+        <div class="needs-list">
+          <a class="needs-item" routerLink="/executions" [queryParams]="{outcome:'FAILED'}">
+            <span class="needs-icon" [class.rose]="stats().failed > 0" [class.emerald]="!stats().failed">
+              <flow-icon [name]="stats().failed > 0 ? 'alert' : 'check'"/>
+            </span>
+            <div class="needs-body">
+              <b>{{stats().failed > 0 ? (stats().failed + ' 条执行失败') : '无失败执行'}}</b>
+              <small>{{stats().failed > 0 ? '点击排查错误堆栈与节点' : '所有数据流正常投递'}}</small>
+            </div>
+            <flow-icon class="chev" name="more"/>
+          </a>
+
+          <a class="needs-item" routerLink="/executions" [queryParams]="{outcome:'FILTERED'}">
+            <span class="needs-icon amber"><flow-icon name="filter"/></span>
+            <div class="needs-body">
+              <b>{{stats().filtered | number}} 条规则过滤</b>
+              <small>命中前置过滤条件的消息</small>
+            </div>
+            <flow-icon class="chev" name="more"/>
+          </a>
+
+          <a class="needs-item" routerLink="/config">
+            <span class="needs-icon blue"><flow-icon name="config"/></span>
+            <div class="needs-body">
+              <b>{{app.flows().length}} 条已生效配置</b>
+              <small>管理数据流规则与版本历史</small>
+            </div>
+            <flow-icon class="chev" name="more"/>
+          </a>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="panel recent-panel">
+    <div class="panel-head">
+      <div>
+        <h2>最近执行</h2>
+        <p class="sub">实时捕获的最新数据流记录</p>
+      </div>
+      <a class="text" routerLink="/executions">全部记录<flow-icon name="arrow"/></a>
+    </div>
+    <execution-table [rows]="data.recent"/>
+  </section>
+} @else if (!source.error()) {
+  <section class="panel empty">正在加载运行概览…</section>
+}

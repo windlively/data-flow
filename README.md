@@ -9,23 +9,67 @@ data-flow简单的后台管理页面，支持flow配置可视化查看以及编�
 - [x] data-flow-server模块基础功能开发 
 - [x] data-flow-server模块
 - [x] 提供一个演示程序(data-flow-demo模块)
-- [ ] 集群应用监控
-- [ ] 前端模块(data-flow-view)开发
+- [x] 集群应用监控
+- [x] 前端模块(data-flow-view)开发(Angular 20 控制台)
 - [ ] 支持docker集群部署
 - [ ] 增加Spark Streaming支持
 - ......
 
 ## 依赖环境
-- Java: 基于Java SE 8+ 开发
+- Java: 基于 JDK 25 开发 (Spring Boot 3.5.x)
 - MongoDB: 用于存储程序的配置文件, 或者也可自行实现配置的增删改方式
 - Redis：用于集群管理
 - Kafka: 若消息从kafka接入(例如canal, ogg等工具)或者需要写入目标为Kafka, 则需要配置kafka
 - MySQL: 写入目标为MySQL时需要
 - 其他: 若数据需要写入到Oracle, SQLServer, Rocket, Rabbit等存储介质时, 需要对应配置
 
+## 构建与运行
+```shell
+# 需要 JDK 25 与 Maven 3.8+
+export JAVA_HOME=/path/to/jdk-25
+
+# 编译并运行测试
+mvn clean test
+
+# 打包
+mvn clean package
+
+# 启动演示程序(内嵌 Redis 与 H2, 无需其他中间件)
+java -jar data-flow-demo/target/data-flow-demo-1.0-SNAPSHOT.jar
+```
+启动后可访问:
+- 接口文档(Swagger UI): `http://localhost:8081/data-flow/swagger-ui/index.html`
+- OpenAPI 描述: `http://localhost:8081/data-flow/v3/api-docs`
+- 健康检查: `http://localhost:8081/data-flow/actuator/health`
+
+## 版本升级说明(相对旧版本, 存在不兼容变更)
+- 运行时升级至 JDK 25, 框架升级至 Spring Boot 3.5.x, 全部 `javax.*` API 迁移至 `jakarta.*`
+- 接口文档由 springfox 切换为 springdoc-openapi, Swagger UI 地址为 `/swagger-ui/index.html`; 代码中 `@Api`/`@ApiOperation` 改为 `@Tag`/`@Operation`
+- Redis 配置前缀由 `spring.redis.*` 移至 `spring.data.redis.*`
+- 移除未使用的 Jedis 封装 `RedisClient` 与 `RedisConfig`; `RedisLock` 构造参数改为 `RedisTemplate<String, String>`
+- `data-flow-server` 的 canal 依赖由 `canal.client` 调整为 `canal.protocol`(仅使用消息协议类)
+- 前端模块 `data-flow-view` 重写为 Angular 20 + TypeScript + Angular Material, 支持浅色/深色主题
+- 新增数据出口 `export_to_http`(HTTP/Webhook 推送)与 `export_to_redis`(写入缓存/消息通道)
+- 新增连接器目录 `GET /connectors`, 汇总数据源、MQ 实例、数据出口与节点能力; 连接器通过 `Connector` SPI 扩展, 应用只需注册 `Connector` Bean, 响应中的 `connectorTypes` 会列出类型、类别与描述
+- 新增消费重试与死信: `data-flow.server.ingest.max-attempts`/`backoff-millis` 控制单条消息重试, 重试耗尽后写入 `dlq-topic`; 未配置死信时失败批次不提交 offset, 保持至少一次语义
+- Flow 配置新增类型化模型 `FlowDefinition`/`FlowNodeDefinition`, 引擎不再依赖 Map 强转; HTTP 与存储接口仍使用 Map, 保持兼容
+- 配置中心增强: `POST /flow-config/validate` 保存前校验, `GET /flow-config/{flowId}/versions` 版本历史, `POST /flow-config/{flowId}/rollback/{version}` 一键回滚
+- 新增操作审计 `GET /audit`, 通过请求头 `X-Operator` 记录操作人; 配置 `data-flow.security.api-key` 后需携带 `X-API-Key`
+- 可观测性: 新增 Micrometer 指标(接收量、流转耗时)与 `/actuator/health` 的 `flowEngine` 健康指示器
+- 内置线程池统一由 `data-flow.executor.*` 配置, 支持优雅停机
+- 路由改为虚拟线程 + `Semaphore` 并发限流, 每条分支保留独立 traceId, 可通过 `data-flow.max-concurrency` 限制并发(默认 64)
+- 新增执行日记 `ExecutionJournal`: 保留最近 1000 条执行与 15 分钟分桶统计, 提供 `GET /monitor/overview` 与 `GET /monitor/executions` 诊断接口
+- 配置保存前校验节点表达式与结构(`FlowDefinitionValidator`), 防止非法 SpEL/重复节点名进入运行时
+- JDBC 写入与查询改为参数化 SQL(`JdbcTemplate` + 占位符), 动态标识符做白名单校验
+
+
 ## 使用教程
+### data-flow-core
+引擎核心模块: flow 路由与节点解析、数据源/MQ/Redis 运行时、监控采集与表达式服务。不依赖 Web、MongoDB 或管理端代码, 可独立作为库使用。
+### data-flow-admin
+管理能力模块: REST 接口、WebSocket 推送、API Key 安全与审计、MongoDB 配置存储、数据源连接管理(含 SSH 隧道)。
 ### data-flow-starter
-该模块作为spring starter引入其他项目中, 可高度定制化
+该模块作为 Spring Boot starter 引入其他项目中, 通过自动装配组合 core 与 admin, 可高度定制化。
 ### data-flow-server
 该模块将starter模块进行了包装, 可直接启动, 使用了默认的配置化数据处理方案
 #### spring配置文件示例与说明
@@ -48,15 +92,15 @@ spring:
   data:
     mongodb:
       uri:  mongodb://data-flow:data-flow@127.0.0.1:27017/data-flow
-  redis:
-    port: 6380
-    password: 58603924715
-    lettuce:
-      pool:
-        max-idle: 8
-        min-idle: 1
-        max-active: 10
-    host: 127.0.0.1
+    redis:
+      port: 6380
+      password: 58603924715
+      lettuce:
+        pool:
+          max-idle: 8
+          min-idle: 1
+          max-active: 10
+      host: 127.0.0.1
 data-flow:
   server:
     # 是否启用kafka监听
@@ -107,8 +151,28 @@ data-flow:
         topics:
           - example
         ack-mode: MANUAL
+    # 消费重试与死信: 单条消息失败按固定间隔重试, 重试耗尽后写入死信topic
+    ingest:
+      max-attempts: 3        # 最多处理次数(含首次)
+      backoff-millis: 200    # 重试间隔
+      # 未配置 dlq-topic 时, 失败批次不提交 offset, 由 Kafka 重新投递(至少一次语义)
+      dlq-topic: canal_dead_letter
+      dlq-properties:
+        bootstrap-servers: localhost:9092
     enable-http-invoke: true
-  # 导出数据的MQ配置, 暂时支持kafka和Rocket, 如未使用到可不配置
+  # 数据处理线程池与监控调度线程池
+  executor:
+    core-size: 8          # 默认 CPU 核数 * 2, 最小 4
+    max-size: 16          # 默认 CPU 核数 * 4, 最小 8
+    queue-capacity: 2048
+    keep-alive-seconds: 60
+    monitor-pool-size: 2
+  security:
+    api-key: ""           # 非空时, /flow-config /monitor /connectors /audit 需携带 X-API-Key
+  config-center:
+    version-history-limit: 50   # 每个 flow 保留的版本数
+    audit-log-limit: 500        # Redis 审计日志保留条数
+  # 导出数据的MQ配置, 内置kafka和Rocket连接器; 其他类型可通过注册 Connector Bean 扩展
   mq-instances:
     - name: example_sink # 此MQ实例的名称, 在flow配置中通过此名称使用
       type: kafka # MQ类型(kafka, rocket)
@@ -188,6 +252,18 @@ server:
 >       数据导出方式, 可选值: 
 >       - upsert: 当该条数据已经在数据库中存在时更新, 若不存在则插入
 >       - insert: 直接插入
+>     - **upsert_strategy** *string*  
+>       upsert 的实现策略:
+>       - native: 生成原生 upsert 语句, 由数据库借助唯一索引保证并发一致性, 支持 mysql/mariadb、postgresql、h2
+>       - find_then_write: 先查询再决定插入或更新, 默认策略
+>       未配置时, 提供了 `conflict_fields` 则使用 native, 否则使用 find_then_write
+>     - **conflict_fields** *list*  
+>       native 策略必填, 为目标表唯一索引包含的列; 缺少对应唯一索引时:
+>       postgresql 会直接报错, mysql 会退化为普通插入, 因此务必先创建唯一索引
+>       native 策略不支持自定义 `insert.sql`, 非主键列的 SQL 表达式请配置在 `insert.custom_fields`
+>     - **transactional** *boolean*  
+>       仅 find_then_write 生效, 默认 false; 为 true 时把"查询 + 写入"放入同一事务, 生成的查询会追加 `FOR UPDATE`
+>       (自定义查询 SQL 需自行加锁). 注意事务只保证原子性: 没有唯一索引时仍无法保证并发下去重
 >     - **target_data_source** *string*  
 >       目标数据源名称, 不设置默认为master
 >     - **target_schema** *string*  
@@ -213,6 +289,30 @@ server:
 >     将当前数据导出至MQ
 >     - **data** *string*  
 >     SPEL表达式自定义导出数据, 不使用默认的结果数据  
+>   - **export_to_http** *object*  
+>     将当前结果以 HTTP 请求推送到下游系统
+>     - **url** *string*  
+>       目标地址, 支持 `${}` 表达式, 必填
+>     - **method** *string*  
+>       请求方法, 默认 `POST`
+>     - **headers** *object*  
+>       自定义请求头
+>     - **body** *string | object*  
+>       SPEL 表达式或对象; 不配置时自动序列化当前结果数据
+>     - **content_type** *string*  
+>       默认 `application/json`
+>     - **timeout_ms** *number*  
+>       超时毫秒数, 默认 5000; 响应状态码 >= 300 时抛出异常
+>   - **export_to_redis** *object*  
+>     将当前结果写入 Redis
+>     - **key** *string*  
+>       Redis key, 支持 `${}` 表达式, 必填
+>     - **value** *string | object*  
+>       写入内容, 支持 SPEL 表达式; 不配置时序列化当前结果数据
+>     - **command** *string*  
+>       写入方式: `set`(默认) / `publish` / `lpush` / `rpush`
+>     - **expire_seconds** *number*  
+>       `set` 方式下的过期时间(秒)
 
 配置示例：
 ```json
@@ -330,18 +430,47 @@ server:
 }
 ```
 #### docker-compose集群模式
-将`data-flow-server/src/main/docker`目录下的文件复制到docker运行目录，根据自己的环境修改config目录下的application.yml和logback.xml文件，使用如下命令创建容器并启动：
+镜像基于 `eclipse-temurin:25-jre`, `Dockerfile` 直接复制 `data-flow-server/target` 下已构建的 jar, 因此需先在本地完成打包:
 ```shell
-docker-compose -p data-flow-cluster up
+mvn clean package -DskipTests
 ```
+随后在仓库根目录执行(首次用 `--build` 构建镜像):
+```shell
+docker compose -f data-flow-server/src/main/docker/docker-compose.yml -p data-flow-cluster up -d --build
+```
+根据自己的环境修改`config`目录下的application.yml和logback.xml文件; `config`、`logs`目录通过相对路径挂载
 有能力者亦可根据自己需求修改部署配置
 
 ### data-flow-demo  
 演示模块，可直接启动，不依赖额外的中间件，flow配置采用文件存储方式，可在resources目录下看到。
+演示控制台默认只读(配置写入、回滚、审计依赖 MongoDB/Redis 与可写管理器)，完整配置中心能力请运行 `data-flow-server`。
 ### data-flow-view
-前端模块，用于项目监控以及配置管理等。
+Angular 20 + TypeScript + Angular Material 控制台, 包含:
+- **运行概览**: 接收/处理/成功率指标、每秒执行趋势、数据流占比与最近执行记录
+- **数据流配置**: Monaco JSON 编辑器、在线校验、增删改、按流重载、版本历史与一键回滚
+- **数据流拓扑 / 执行记录**: 按源表展开拓扑与节点能力, 执行追踪可按流、状态、关键字筛选
+- **集群监控**: 集群与实例的实时处理速率、消息量与执行量(WebSocket 实时推送)
+- **接入管理**: 数据源、MQ 实例、数据出口与节点处理器目录
+- **操作审计**: 配置变更与运维操作留痕
+- **主题**: 浅色/深色一键切换, 偏好保存在本地
+
+```shell
+cd data-flow-view
+npm install
+npm start       # http://localhost:4200, 自动代理 /data-flow 到 http://localhost:8081
+npm run build   # 产物输出到 dist/
+npm run typecheck
+npm test        # Karma + ChromeHeadless
+```
+开发时请先启动 `data-flow-demo`, 生产环境可将 `dist/` 部署到任意静态服务器并将 `/data-flow` 反向代理到后端。
 
 ## 架构介绍
+### 模块分层
+- `data-flow-core`: 引擎与基础设施(路由、节点解析、数据源/MQ/Redis 运行时、监控), 不依赖 Web 与管理端
+- `data-flow-admin`: 管理能力(Web API、WebSocket、鉴权审计、Mongo 配置存储、连接管理)
+- `data-flow-starter`: Spring Boot 自动装配, 组装 core 与 admin
+- `data-flow-server` / `data-flow-demo`: 可启动应用
+
 ### 架构图
 ![软件架构](./doc/image/structure.jpeg)
 ### 核心类图
@@ -351,7 +480,7 @@ docker-compose -p data-flow-cluster up
 ### 核心概念
 - **流(Flow)**  
   数据流, 一条流中可包含多个节点, 数据会一一经过这些节点去处理, 除第一个节点外, 其余每一个节点的输入都是上一个节点的输出, 在每个节点中, 都可以访问到原始数据(SourceEntity), 都可以进行转换、服务调用、导出操作，多个流之间互不干扰, 一条数据可并行进入多个流处理
-- **SourceEntity(ink.andromeda.dataflow.core.SourceEntity)**  
+- **SourceEntity(ink.windlively.dataflow.core.SourceEntity)**  
   原始数据的抽象, 所有输入的数据都需要转换为SourceEntity, 字段及含义如下:  
   - **`id`**: long类型, 保留字段, 暂未使用到
   - **`key`**: String类型, 业务含义的主键, 保留字段, 暂未使用到
@@ -363,11 +492,11 @@ docker-compose -p data-flow-cluster up
   - **`timestamp`**: long类型, 数据的发送时间戳
   - **`opType`**: String类型, 数据的更新类型, 例如UPDATE,DELETE,INSERT  
   说明: source, schema, name也可视使用场景不同而赋予其他意义, 默认的描述含义是在关系型数据库的同步的场景下。
-- **TransferEntity(ink.andromeda.dataflow.core.TransferEntity)**  
+- **TransferEntity(ink.windlively.dataflow.core.TransferEntity)**  
   数据在数据流节点中转化时的中间结果, 字段含义与SourceEntity类似
 ### 项目主要接口以及描述
 项目的大部分Bean采用Spring的Conditional机制加载，此处介绍的类如果标记为Spring Bean，则表明是被Spring管理的，若有特殊需求，可以通过在Spring Java Configuration注册Bean实例的方式覆盖默认实现。  
-- **DataFlowManager(ink.andromeda.dataflow.core.flow.DataFlowManager)** *spring bean*  
+- **DataFlowManager(ink.windlively.dataflow.core.flow.DataFlowManager)** *spring bean*  
   流的管理服务, 接口方法：
   - `List<DataFlow> getFlow()` 获取所有的flow
   - `List<DataFlow> getFlow(String source, String schema, String name)` 根据传入的source，schema，name获取对应的流
@@ -378,11 +507,11 @@ docker-compose -p data-flow-cluster up
   - `void reload(String flowName)` 根据flow名称重新加载。
   - `default void reload(String source, String schema, String name, String flowName)` 根据source、schema、name以及flow名称重新加载，该方法与同签名的`getFlow`方法一样，作为一个保留方法。
 
-  本接口有一个抽象的实现：`ink.andromeda.dataflow.core.flow.ConfigurableDataFlowManager`，此抽象方法实现了从flow配置实例化DataFlow的部分，子类需实现json配置增删改的接口。
+  本接口有一个抽象的实现：`ink.windlively.dataflow.core.flow.ConfigurableDataFlowManager`，此抽象方法实现了从flow配置实例化DataFlow的部分，子类需实现json配置增删改的接口。
 
-  默认实现类为`ink.andromeda.dataflow.core.flow.DefaultDataFlowManager`，使用Mongo数据库存储配置文件，依赖于`DefaultDataFlow`和`ConfigurableFlowNode`，后面会介绍到。
-- **DataFlow(ink.andromeda.dataflow.core.flow.DataFlow)**
-  流的抽象, 继承于`ink.andromeda.dataflow.core.Registry<FlowNode>`，即继承了对FlowNode进行管理的一系列方法，主要方法为：
+  默认实现类为`ink.windlively.dataflow.server.config.MongoDataFlowManager`，使用Mongo数据库存储配置文件，依赖于`DefaultDataFlow`和`ConfigurableFlowNode`，后面会介绍到。
+- **DataFlow(ink.windlively.dataflow.core.flow.DataFlow)**
+  流的抽象, 继承于`ink.windlively.dataflow.core.Registry<FlowNode>`，即继承了对FlowNode进行管理的一系列方法，主要方法为：
   - `default String getApplySource()` 获取此流所匹配的source名称，默认空字符串
   - `default String getApplySchema()` 获取此流所匹配的schema名称，默认空字符串。
   - `default String getApplyName()` 获取此流所匹配的（表）name，默认空字符串。
@@ -390,8 +519,8 @@ docker-compose -p data-flow-cluster up
   - `List<FlowNode> getNodes()` 获取此流中所包含的节点。
   - `default TransferEntity inflow(SourceEntity sourceEntity) throws Exception` 处理一条数据，默认实现为遍历所有节点，然后返回最后一个节点的处理结果。
 
-  默认的子类实现为`ink.andromeda.dataflow.core.flow.DefaultDataFlow`，较为简单。
-- **FlowNode(ink.andromeda.dataflow.core.node.FlowNode)**  
+  默认的子类实现为`ink.windlively.dataflow.core.flow.DefaultDataFlow`，较为简单。
+- **FlowNode(ink.windlively.dataflow.core.node.FlowNode)**  
   流中的一个节点的抽象，方法
   - `default String getName()` 获取节点名称。
   - `TransferEntity apply(SourceEntity source, TransferEntity input) throws Exception` 处理数据，source为原始的数据(刚开始进入流的时候的数据)，input为前一个节点的输出。
@@ -414,21 +543,21 @@ docker-compose -p data-flow-cluster up
     }
     ```
 
-  默认的实现类为`ink.andromeda.dataflow.core.node.ConfigurableFlowNode`，此类根据配置进行数据处理，依赖于`ink.andromeda.dataflow.core.SpringELExpressionService`(SpringEL表达式解析)和`DefaultConfigurationResolver`(配置解析器)。
-- **DefaultConfigurationResolver(ink.andromeda.dataflow.core.node.resolver.DefaultConfigurationResolver)**  
-  配置解析器，此类是一个抽象类，实现`ink.andromeda.dataflow.core.node.resolver.ConfigurationResolver<Void>`接口，主要服务于`ConfigurableFlowNode`类。
+  默认的实现类为`ink.windlively.dataflow.core.node.ConfigurableFlowNode`，此类根据配置进行数据处理，依赖于`ink.windlively.dataflow.core.SpringELExpressionService`(SpringEL表达式解析)和`DefaultConfigurationResolver`(配置解析器)。
+- **DefaultConfigurationResolver(ink.windlively.dataflow.core.node.resolver.DefaultConfigurationResolver)**  
+  配置解析器，此类是一个抽象类，实现`ink.windlively.dataflow.core.node.resolver.ConfigurationResolver<Void>`接口，主要服务于`ConfigurableFlowNode`类。
   - `public abstract String getName()` 获取配置项名称，与Node配置中的key对应一致。
   - `public abstract void resolve(SourceEntity source, TransferEntity input, TransferEntity target, @Nullable Object config, Map<String, Object> rootData) throws Exception` 解析处理数据，入参分别为*source(原始数据)*、*input(节点的入参)*、*target(处理结果所应保存的对象)*、*config(配置项的值)*、*rootData(解析过程中的变量)*。
 
   默认实现有`AdditionalExpressionResolver`、`ConditionalExpressionResolver`、`EvalContextResolver`、`ExportToMQResolver`、`ExportToRDBResolver`、`FilterResolver`、`SimpleConvertResolver`、`SimpleCopyFieldsResolver`，分别处理不同的配置项。如果有新的解析器需要加入，获取name=flowNodeResolver，type=Registry\<DefaultConfigurationResolver\>的Spring Bean后，通过add方法注册解析器即可。
-- **DataRouter(ink.andromeda.dataflow.core.DataRouter)** *spring bean*  
+- **DataRouter(ink.windlively.dataflow.core.DataRouter)** *spring bean*  
   路由器，将数据根据元信息路由到不同的流进行处理。
   - `DataFlowManager getDataFlowManager()` 获取流管理器。
   - `void setDataFlowManager(DataFlowManager dataFlowManger)` 设置流管理器。
   - `List<DataFlow> route(SourceEntity sourceEntity)` 根据SourceEntity，返回对应需要处理该数据的所有流。
   - `default List<TransferEntity> routeAndProcess(SourceEntity sourceEntity) throws Exception` 路由并处理输入数据，返回每一个流处理的结果。
   
-  默认实现为`ink.andromeda.dataflow.core.DefaultDataRouter`，路由策略为简单的进行source、schema、name的字段匹配，route方法代码如下：
+  默认实现为`ink.windlively.dataflow.core.DefaultDataRouter`，路由策略为简单的进行source、schema、name的字段匹配，route方法代码如下：
   ```java
   @Override
   public List<DataFlow> route(SourceEntity sourceEntity) {

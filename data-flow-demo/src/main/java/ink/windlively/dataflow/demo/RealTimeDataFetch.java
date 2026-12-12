@@ -3,7 +3,7 @@ package ink.windlively.dataflow.demo;
 import ink.windlively.dataflow.core.DataRouter;
 import ink.windlively.dataflow.core.SourceEntity;
 import ink.windlively.dataflow.core.TransferEntity;
-import ink.windlively.dataflow.server.entity.OGGMessage;
+import ink.windlively.dataflow.core.message.OGGMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.MDC;

@@ -1,0 +1,276 @@
+<div class="wall" [class.immersive]="immersive()">
+  <section class="heading">
+    <div>
+      <h1>数据大盘</h1>
+      <p class="live" [class.stale]="source.error() || !source.data() || source.paused()">
+        @if (source.paused()) {
+          已暂停实时刷新
+        } @else if (source.data(); as data) {
+          实时聚合 · {{data.timestamp | date:'HH:mm:ss'}} 更新
+        } @else {
+          正在连接实时指标流
+        }
+        @if (totalInstances()) { · 在线实例 {{onlineInstances()}} / {{totalInstances()}} }
+      </p>
+    </div>
+    <div class="actions">
+      <div class="segments" aria-label="统计窗口">
+        @for (min of windows; track min) {
+          <button [attr.aria-pressed]="minutes() === min" (click)="minutes.set(min)">近 {{min}} 分钟</button>
+        }
+      </div>
+      <button (click)="togglePause()">
+        <flow-icon [name]="source.paused() ? 'play' : 'pause'"/>{{source.paused() ? '恢复实时' : '暂停'}}
+      </button>
+      <button class="icon" (click)="refreshAll()" title="刷新大盘" aria-label="刷新大盘">
+        <flow-icon name="refresh"/>
+      </button>
+      <button class="primary" (click)="toggleImmersive()">
+        <flow-icon [name]="immersive() ? 'close' : 'expand'"/>{{immersive() ? '退出大屏' : '大屏模式'}}
+      </button>
+    </div>
+  </section>
+
+  @if (source.error()) {
+    <div class="notice" role="alert">大盘数据获取异常，{{source.error()}}
+      <button (click)="refreshAll()">重试</button>
+    </div>
+  }
+
+  @if (source.data(); as data) {
+    <!-- Top 4 KPI Strip -->
+    <section class="kpi-strip">
+      <article class="panel kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-name">窗口总吞吐</span>
+          <span class="pill neutral">峰值 {{peakThroughput() | number}} 次/s</span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{stats().count | number}}</strong>
+          <span>次</span>
+        </div>
+        <div class="kpi-foot">
+          <span>平均速率</span>
+          <b>{{stats().throughput | number:'1.1-1'}} 次/s</b>
+        </div>
+      </article>
+
+      <article class="panel kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-name">执行成功率</span>
+          <span class="pill" [class.good]="(stats().successRate ?? 100) >= 99" [class.bad]="(stats().successRate ?? 100) < 95"
+                [class.warn]="(stats().successRate ?? 100) >= 95 && (stats().successRate ?? 100) < 99">
+            目标 99.0%
+          </span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{stats().successRate === null ? '—' : (stats().successRate | number:'1.1-1') + '%'}}</strong>
+        </div>
+        <div class="hatched-track" aria-hidden="true">
+          <div class="hatched-fill" [style.width.%]="stats().successRate ?? 0"></div>
+        </div>
+      </article>
+
+      <article class="panel kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-name">平均处理耗时</span>
+          <span class="pill" [class.good]="(stats().latency ?? 0) < 20" [class.warn]="(stats().latency ?? 0) >= 20">
+            P95 {{p95Latency() === null ? '—' : (p95Latency() | number:'1.2-2') + ' ms'}}
+          </span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{stats().latency === null ? '—' : (stats().latency | number:'1.2-2')}}</strong>
+          <span>ms</span>
+        </div>
+        <div class="kpi-foot">
+          <span>统计样本</span>
+          <b>{{samples().length}} 秒</b>
+        </div>
+      </article>
+
+      <article class="panel kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-name">集群与连接</span>
+          <span class="pill" [class.good]="onlineInstances() > 0" [class.neutral]="!onlineInstances()">
+            {{onlineInstances() > 0 ? '运行正常' : '单机模式'}}
+          </span>
+        </div>
+        <div class="kpi-main">
+          <strong>{{totalInstances() ? (onlineInstances() + '/' + totalInstances()) : app.flows().length}}</strong>
+          <span>{{totalInstances() ? '在线实例' : '条数据流'}}</span>
+        </div>
+        <div class="kpi-foot">
+          <span>活跃数据源</span>
+          <b>{{runningDatasources()}} 个 · {{app.flows().length}} 配置</b>
+        </div>
+      </article>
+    </section>
+
+    <!-- Main Analytical Row: Dot-Matrix Pulse + Flow Drivers -->
+    <section class="main-grid">
+      <article class="panel pulse-card">
+        <div class="card-head">
+          <div class="title-with-badge">
+            <span class="spark-icon"><flow-icon name="sparkle"/></span>
+            <div>
+              <h2>实时流量脉搏</h2>
+              <p class="sub">每列代表时间片吞吐密度，最新分片高亮显示</p>
+            </div>
+          </div>
+          <span class="live-pill">实时采样 · {{samples().length}}s</span>
+        </div>
+
+        <div class="pulse-hero">
+          <div class="pulse-metric">
+            <strong>{{latestThroughput() | number}}</strong>
+            <span>次/s 当前速率</span>
+          </div>
+          <span class="pill" [class]="throughputDelta().tone">{{throughputDelta().text}}</span>
+        </div>
+
+        <div class="sub-tiles">
+          <div class="sub-tile">
+            <small>成功投递</small>
+            <b>{{successCount() | number}}</b>
+            <span>占比 {{stats().count ? (successCount() * 100 / stats().count | number:'1.0-1') : '0'}}%</span>
+          </div>
+          <div class="sub-tile">
+            <small>规则过滤</small>
+            <b>{{stats().filtered | number}}</b>
+            <span>命中前置过滤条件</span>
+          </div>
+          <div class="sub-tile" [class.alert]="stats().failed > 0">
+            <small>异常失败</small>
+            <b>{{stats().failed | number}}</b>
+            <span>{{stats().failed > 0 ? '需立即排查' : '链路零失败'}}</span>
+          </div>
+        </div>
+
+        <div class="dot-section">
+          <div class="dot-head">
+            <span>吞吐密度分布</span>
+            <small>每点代表相对负载强度 · 悬停查看分片明细</small>
+          </div>
+          @if (pulseColumns().length) {
+            <div class="dot-matrix" role="img" aria-label="时间窗口吞吐密度点阵图">
+              @for (col of pulseColumns(); track col.label + $index) {
+                <div class="dot-col" [class.latest]="col.isLatest" [class.has-err]="col.failed > 0"
+                     [title]="col.label + ' · 执行 ' + col.count + ' 次 · 失败 ' + col.failed + (col.latencyMs !== null ? ' · 耗时 ' + col.latencyMs.toFixed(2) + 'ms' : '')">
+                  @for (row of dotRows; track row) {
+                    <i [class.on]="row <= col.dots"></i>
+                  }
+                </div>
+              }
+            </div>
+            <div class="dot-axis">
+              <span>{{pulseColumns()[0].label}}</span>
+              @if (midPulseLabel()) {
+                <span>{{midPulseLabel()}}</span>
+              }
+              <span>{{pulseColumns()[pulseColumns().length - 1].label}}</span>
+            </div>
+          } @else {
+            <div class="empty">正在采集实时点阵数据…</div>
+          }
+        </div>
+      </article>
+
+      <article class="panel drivers-card">
+        <div class="panel-head">
+          <div>
+            <h2>流量驱动排行</h2>
+            <p class="sub">窗口内核心数据流贡献拆解</p>
+          </div>
+          <a class="text" routerLink="/flow-list">拓扑<flow-icon name="more"/></a>
+        </div>
+
+        @if (flowDrivers().length) {
+          <div class="driver-list">
+            @for (item of flowDrivers(); track item.name) {
+              <a class="driver-row" routerLink="/executions" [queryParams]="{flow: item.name}">
+                <span class="driver-dot" [style.background]="item.color"></span>
+                <div class="driver-info">
+                  <b>{{item.name}}</b>
+                  <small>{{item.namespace}} · 占比 {{item.share | number:'1.0-1'}}%</small>
+                </div>
+                <strong class="driver-count">+{{item.value | number}}</strong>
+              </a>
+            }
+          </div>
+
+          <div class="driver-total">
+            <span>窗口累计总执行</span>
+            <strong>{{stats().count | number}}</strong>
+          </div>
+        } @else {
+          <div class="empty">当前时间窗口暂无活跃数据流</div>
+        }
+
+        <div class="health-note">
+          <flow-icon [name]="stats().failed > 0 ? 'alert' : 'check'"/>
+          <p>
+            @if (stats().failed > 0) {
+              当前窗口检测到 {{stats().failed}} 次执行失败，建议点击对应数据流排查异常节点与连接池状态。
+            } @else {
+              全部活跃数据流运行平稳，平均耗时 {{stats().latency === null ? '—' : (stats().latency | number:'1.2-2') + ' ms'}}，无积压或失败告警。
+            }
+          </p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Bottom Sparkline Cards: Active Flows -->
+    @if (flowCards().length) {
+      <section class="section-bar">
+        <h2>活跃数据流微趋势</h2>
+        <small>基于最近执行耗时样本绘制</small>
+      </section>
+      <section class="spark-grid">
+        @for (card of flowCards(); track card.name) {
+          <a class="panel spark-card" routerLink="/executions" [queryParams]="{flow: card.name}">
+            <div class="spark-top">
+              <span class="spark-title"><i [style.background]="card.color"></i><b>{{card.name}}</b></span>
+              <span class="pill" [class]="card.tagTone">{{card.tag}}</span>
+            </div>
+            <div class="spark-mid">
+              <strong>{{card.share | number:'1.0-1'}}%</strong>
+              <svg viewBox="0 0 88 34" aria-hidden="true">
+                <path class="spark-fill" [attr.d]="card.sparkArea" [style.fill]="card.color"/>
+                <path class="spark-line" [attr.d]="card.sparkPath" [style.stroke]="card.color"/>
+              </svg>
+            </div>
+            <p class="spark-foot">
+              累计 {{card.count | number}} 次 · 均值 {{card.avgMs === null ? '—' : (card.avgMs | number:'1.2-2') + ' ms'}}
+            </p>
+          </a>
+        }
+      </section>
+    }
+
+    <!-- Live Recent Stream -->
+    @if (recentSlice().length) {
+      <section class="panel feed-panel">
+        <div class="panel-head">
+          <div>
+            <h2>实时执行动态</h2>
+            <p class="sub">最新 6 条链路追踪快照</p>
+          </div>
+          <a class="text" routerLink="/executions">全部记录<flow-icon name="arrow"/></a>
+        </div>
+        <div class="feed-list">
+          @for (row of recentSlice(); track row.traceId) {
+            <a class="feed-row" routerLink="/executions" [queryParams]="{q: row.traceId}">
+              <span class="feed-flow"><flow-icon name="topology"/><b>{{row.flow}}</b></span>
+              <span class="feed-ns">{{row.namespace}}</span>
+              <span class="feed-state" [attr.data-state]="row.outcome">{{row.outcome === 'SUCCESS' ? '成功' : row.outcome === 'FAILED' ? '失败' : row.outcome === 'FILTERED' ? '已过滤' : '跳过'}}</span>
+              <span class="feed-ms">{{row.durationMicros / 1000 | number:'1.2-2'}} ms</span>
+              <span class="feed-time">{{row.timestamp | date:'HH:mm:ss'}}</span>
+            </a>
+          }
+        </div>
+      </section>
+    }
+  } @else if (!source.error()) {
+    <section class="panel empty">正在加载数据大盘…</section>
+  }
+</div>

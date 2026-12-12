@@ -1,0 +1,136 @@
+<div class="dialog-head">
+  <div>
+    <h2>{{editing ? '编辑数据源' : '新增数据源'}}</h2>
+    <p class="sub">{{editing ? '名称与类型不可修改，保存后立即更新运行时连接' : '保存后立即接入运行时，数据流节点可直接按名称引用'}}</p>
+  </div>
+  <button type="button" class="icon" (click)="close()" [disabled]="saving()" aria-label="关闭">
+    <flow-icon name="close"/>
+  </button>
+</div>
+
+<div class="block">
+  <div class="block-label">连接类型</div>
+  <div class="tiles" role="group" aria-label="连接类型">
+    @for (item of types; track item.type) {
+      <button type="button" class="tile" [class.active]="type === item.type" [disabled]="editing"
+              (click)="choose(item.type)" [attr.aria-pressed]="type === item.type">
+        <flow-icon [name]="item.icon"/>{{item.label}}
+      </button>
+    }
+  </div>
+</div>
+
+<div class="fields">
+  <label class="field">
+    名称
+    <input [(ngModel)]="name" [disabled]="editing" placeholder="如 order_mysql" autocomplete="off"
+           aria-required="true">
+    <small>flow 配置通过该名称引用连接，保存后不可修改</small>
+  </label>
+  <label class="field">
+    说明
+    <input [(ngModel)]="description" placeholder="用途备注，可选" autocomplete="off">
+    <small>仅用于控制台展示</small>
+  </label>
+  @for (field of spec.fields; track field.key) {
+    <label class="field" [class.full]="field.full">
+      {{field.label}}
+      <input [(ngModel)]="values[field.key]" (input)="result.set(null)"
+             [type]="field.password ? 'password' : 'text'"
+             [placeholder]="field.placeholder || ''" [attr.aria-required]="field.required ? 'true' : null"
+             autocomplete="off">
+      @if (field.hint) { <small>{{field.hint}}</small> }
+      @if (field.password && editing && values[field.key] === '******') {
+        <small>保持 ****** 表示沿用已保存的密码</small>
+      }
+    </label>
+  }
+</div>
+
+<section class="ssh-block">
+  <div class="ssh-head">
+    <label class="switch">
+      <input type="checkbox" [(ngModel)]="sshEnabled" (ngModelChange)="result.set(null)">通过 SSH 跳板连接
+    </label>
+    <small>{{sshEnabled ? '经跳板机建立本地隧道，目标地址只需跳板可达' : '目标仅内网可达时启用'}}</small>
+  </div>
+  @if (sshEnabled) {
+    <div class="fields ssh-fields">
+      <label class="field">
+        SSH 主机
+        <input [(ngModel)]="ssh.host" (input)="result.set(null)" placeholder="10.0.0.8" autocomplete="off">
+      </label>
+      <label class="field">
+        SSH 端口
+        <input [(ngModel)]="ssh.port" (input)="result.set(null)" placeholder="22" autocomplete="off">
+      </label>
+      <label class="field">
+        SSH 用户名
+        <input [(ngModel)]="ssh.username" (input)="result.set(null)" placeholder="root" autocomplete="off">
+      </label>
+      <label class="field">
+        认证方式
+        <span class="segmented" role="group" aria-label="SSH 认证方式">
+          <button type="button" [class.active]="ssh.auth === 'key'"
+                  (click)="ssh.auth = 'key'; result.set(null)">私钥</button>
+          <button type="button" [class.active]="ssh.auth === 'password'"
+                  (click)="ssh.auth = 'password'; result.set(null)">密码</button>
+        </span>
+      </label>
+      @if (ssh.auth === 'key') {
+        <label class="field full">
+          SSH 私钥
+          <textarea rows="4" [(ngModel)]="ssh.privateKey" (input)="result.set(null)"
+                    placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" autocomplete="off"></textarea>
+          <small>支持 OpenSSH / PEM 私钥；保持 ****** 表示沿用已保存的私钥</small>
+        </label>
+        <label class="field">
+          私钥口令
+          <input type="password" [(ngModel)]="ssh.passphrase" (input)="result.set(null)"
+                 placeholder="无口令可留空" autocomplete="off">
+          @if (editing && ssh.passphrase === '******') { <small>保持 ****** 表示沿用</small> }
+        </label>
+      } @else {
+        <label class="field">
+          SSH 密码
+          <input type="password" [(ngModel)]="ssh.password" (input)="result.set(null)"
+                 placeholder="跳板登录密码" autocomplete="off">
+          @if (editing && ssh.password === '******') { <small>保持 ****** 表示沿用</small> }
+        </label>
+      }
+    </div>
+    @if (type === 'kafka' || type === 'rocket') {
+      <p class="ssh-note">隧道仅转发单个 {{type === 'kafka' ? 'Bootstrap' : 'Name Server'}} 地址，且集群广播地址需对跳板机可达</p>
+    }
+  }
+</section>
+
+<div class="row-inline">
+  <label class="switch">
+    <input type="checkbox" [(ngModel)]="enabled">启用并接入运行时
+  </label>
+  <small>停用后仅保留定义，不再向运行时注册</small>
+</div>
+
+@if (result(); as check) {
+  <div class="result" [class.ok]="check.ok" [class.fail]="!check.ok" role="status">
+    <flow-icon [name]="check.ok ? 'check' : 'close'"/>
+    <div>
+      <b>{{check.ok ? '连接成功' : '连接失败'}}</b>
+      @if (!check.ok) { <span>{{check.message}}</span> }
+    </div>
+    <small>{{check.latencyMs}} ms</small>
+  </div>
+}
+@if (error()) { <p class="dialog-error" role="alert">{{error()}}</p> }
+
+<footer>
+  <button type="button" (click)="test()" [disabled]="testing() || saving()">
+    <flow-icon name="refresh" [class.spin]="testing()"/>{{testing() ? '测试中…' : '测试连接'}}
+  </button>
+  <span class="spacer"></span>
+  <button type="button" (click)="close()" [disabled]="saving()">取消</button>
+  <button type="button" class="primary" (click)="save()" [disabled]="saving() || testing()">
+    {{saving() ? '保存中…' : '保存'}}
+  </button>
+</footer>

@@ -1,88 +1,40 @@
-import {Injectable, OnInit} from '@angular/core';
-import {BehaviorSubject, Subject} from 'rxjs';
-import {FlowConfig} from '../model/flow-config';
-import {delay, distinct, map} from 'rxjs/operators';
-import {fromArray} from 'rxjs/internal/observable/fromArray';
-import {FormControl, FormGroupDirective, NgForm} from '@angular/forms';
-import {ErrorStateMatcher} from '@angular/material/core';
+import {inject, Injectable, signal} from '@angular/core';
+import {HttpClient, HttpErrorResponse} from '@angular/common/http';
 import {MatSnackBar} from '@angular/material/snack-bar';
-import {DataSourceService} from './data-source.service';
+import {Subscription} from 'rxjs';
+import {FlowConfig} from '../model/flow-config';
+import {RequestState} from '../interceptor/data-flow.interceptor';
 
-@Injectable()
-export class AppService implements OnInit{
+@Injectable({providedIn: 'root'})
+export class AppService {
+  private readonly http = inject(HttpClient);
+  private readonly snackBar = inject(MatSnackBar);
+  private currentRequest?: Subscription;
+  readonly flows = signal<FlowConfig[]>([]);
+  readonly state = inject(RequestState);
+  readonly loadError = signal('');
+  readonly loaded = signal(false);
 
-  public cache = {
-    sourceList: [],
-    schemaList: [],
-    nameList: []
-  }
-
-  public allFlowConfigList = new BehaviorSubject<FlowConfig[]>([]);
-
-  public showLoadingBarSubject: Subject<boolean> = new BehaviorSubject<boolean>(false);
-
-  constructor(public dataSource: DataSourceService,
-              public snackBar: MatSnackBar) {}
-
-  refreshAllFlowConfigList = () => {
-
-    this.dataSource.getAllFlowConfig().subscribe((data: FlowConfig[]) => {
-
-      // for(let i = 0; i < 3; i ++){
-      //   let k = 0
-      //   for (let f of data){
-      //     f = Object.assign({}, f)
-      //     f._id =  `${f._id}for_test_${i * 10 + k}`
-      //     this.allFlowConfigList.push(f)
-      //     k ++
-      //   }
-      // }
-
-      this.cache.sourceList = []
-      this.cache.schemaList = []
-      this.cache.nameList = []
-
-      fromArray(data).pipe(
-        map((o) => o.source),
-        distinct()
-      ).subscribe(o => this.cache.sourceList.push(o))
-
-      fromArray(data).pipe(
-        map((o) => o.schema),
-        distinct()
-      ).subscribe(o => this.cache.schemaList.push(o))
-
-      fromArray(data).pipe(
-        map((o) => o.name),
-        distinct()
-      ).subscribe(o => this.cache.nameList.push(o))
-
-      this.allFlowConfigList.next(data)
+  refreshAllFlowConfigList(): void {
+    this.currentRequest?.unsubscribe();
+    this.loadError.set('');
+    this.currentRequest = this.http.get<FlowConfig[]>('/flow-config').subscribe({
+      next: flows => {
+        this.flows.set(flows);
+        this.loaded.set(true);
+      },
+      error: error => this.loadError.set(this.errorText(error))
     });
   }
 
-  ngOnInit(): void {
-    console.log("init service");
-    this.refreshAllFlowConfigList()
+  errorText(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      return error.error?.msg || '无法连接数据服务，请检查后端及代理设置';
+    }
+    return error instanceof Error ? error.message : '请求失败，请稍后重试';
   }
 
-  public showSnackBar = (msg: string, config?: object) => {
-    this.snackBar.open(msg, null, config ? config : {
-      horizontalPosition: 'right',
-      verticalPosition: 'top',
-      panelClass: 'snack-bar-container',
-      duration: 2000
-    })
-  }
-
-}
-
-/** Error when invalid control is dirty, touched, or submitted. */
-export class AppErrorStateMatcher implements ErrorStateMatcher {
-  isErrorState(control: FormControl | null, form: FormGroupDirective | NgForm | null): boolean {
-    const isSubmitted = form && form.submitted;
-    return !!(control && control.invalid && (control.dirty || control.touched || isSubmitted));
+  showSnackBar(message: string): void {
+    this.snackBar.open(message, '关闭', {duration: 4000});
   }
 }
-
-export const wsServer = "ws://localhost:8081/data-flow/ws"

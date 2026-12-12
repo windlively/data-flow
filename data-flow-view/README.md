@@ -1,27 +1,42 @@
-# DataFlowView
+# Data Flow 控制台
 
-This project was generated with [Angular CLI](https://github.com/angular/angular-cli) version 11.0.6.
+使用 Angular 20、Angular Material、Monaco 和 ECharts。页面按路由加载，支持桌面和手机浏览器。
 
-## Development server
+## 本地开发
 
-Run `ng serve` for a dev server. Navigate to `http://localhost:4200/`. The app will automatically reload if you change any of the source files.
+推荐 Node.js 22.12 以上的 22.x 版本。使用 npm 和仓库中的 `package-lock.json` 安装依赖；`yarn.lock` 仅为历史遗留，不会被 CI 使用。
 
-## Code scaffolding
+```sh
+npm ci
+npm run start:demo
+```
 
-Run `ng generate component component-name` to generate a new component. You can also use `ng generate directive|pipe|service|class|guard|interface|enum|module`.
+先按 [项目说明](../README.md) 启动演示 JAR，再访问 [本地控制台](http://localhost:4200/)。开发代理同时转发 HTTP 和 WebSocket 请求。
 
-## Build
+| 启动命令 | 后端地址 |
+| --- | --- |
+| `npm run start:demo` | `http://127.0.0.1:8081` |
+| `npm start` | `http://127.0.0.1:8081` |
+| `DATA_FLOW_TARGET=http://127.0.0.1:10022 npm start` | 自定义地址，无需附加 `/data-flow` |
 
-Run `ng build` to build the project. The build artifacts will be stored in the `dist/` directory. Use the `--prod` flag for a production build.
+## 使用
 
-## Running unit tests
+- **运行概览** 可切换统计区间，查看当前实例的吞吐量、节点执行耗时和数据流占比。点击最近执行中的记录可展开处理详情。
+- **数据流拓扑** 支持按源表、流、节点、目标库表或消息主题搜索。点击步骤查看配置，按 Command+K 或 Ctrl+K 快速切换页面和定位数据流。
+- **配置管理** 可导入、导出 JSON，或复制已有配置为草稿。节点设计器与 JSON 编辑器共享同一份配置，暂存的草稿可在同一标签页刷新后恢复。控制台依据配置列表的 `X-Flow-Read-Only` 响应头显示保存和删除操作。
+- **执行记录** 按状态或 Trace ID 筛选最近的分支执行。翻页自动暂停更新。遇到失败可点击“定位异常步骤”，查看对应节点的当前配置。
+- **集群监控** 支持切换集群与单实例，显示处理速率、源表消息量和数据流执行量。连接中断时页面会尝试重连。
+- **接入管理** 展示数据源、消息队列、数据出口与节点处理器目录。
+- **操作审计** 查询配置变更与重载记录，可按操作人、目标或详情搜索。
+- **版本历史** 在配置管理点击“版本”查看快照与回滚入口；只读模式下仅展示历史。
+- **主题** 顶栏可切换浅色/深色，偏好保存在浏览器本地。
 
-Run `ng test` to execute the unit tests via [Karma](https://karma-runner.github.io).
+## 检查与部署
 
-## Running end-to-end tests
+```sh
+npm run typecheck
+npm test
+npm run build
+```
 
-Run `ng e2e` to execute the end-to-end tests via [Protractor](http://www.protractortest.org/).
-
-## Further help
-
-To get more help on the Angular CLI use `ng help` or go check out the [Angular CLI Overview and Command Reference](https://angular.io/cli) page.
+测试需要本机有 Chrome 或通过 `CHROME_BIN` 指定可执行文件。将 `dist/data-flow-view/` 下的构建产物部署到站点根目录，保留编辑器资源文件。将 `/data-flow/` 路径原样代理到后端并转发 WebSocket 升级请求。其余前端路由（如 `/config`、`/monitor`）需要回退到 `index.html`，以支持直接访问和刷新。

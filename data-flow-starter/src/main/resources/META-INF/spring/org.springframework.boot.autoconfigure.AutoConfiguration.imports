@@ -1,0 +1,7 @@
+ink.windlively.dataflow.autoconfigure.DataFlowExecutorConfiguration
+ink.windlively.dataflow.autoconfigure.DataFlowDataSourceConfiguration
+ink.windlively.dataflow.autoconfigure.DataFlowCoreConfiguration
+ink.windlively.dataflow.autoconfigure.DataFlowAdminConfiguration
+ink.windlively.dataflow.autoconfigure.DataFlowRedisConfiguration
+ink.windlively.dataflow.autoconfigure.DataFlowSecurityConfiguration
+ink.windlively.dataflow.autoconfigure.DataFlowWebConfiguration

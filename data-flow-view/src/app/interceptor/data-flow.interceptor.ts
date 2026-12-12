@@ -1,58 +1,42 @@
-import {Injectable} from '@angular/core';
-import {
-  HttpRequest,
-  HttpHandler,
-  HttpEvent,
-  HttpInterceptor, HttpResponseBase, HttpResponse, HttpErrorResponse
-} from '@angular/common/http';
-import {Observable, of, throwError} from 'rxjs';
-import {catchError, debounceTime, finalize, mergeMap, retry} from 'rxjs/operators';
-import {MatSnackBar} from '@angular/material/snack-bar';
-import {AppService} from '../service/app.service';
+import {HttpErrorResponse, HttpInterceptorFn, HttpResponse} from '@angular/common/http';
+import {inject, Injectable, signal} from '@angular/core';
+import {defer, finalize, map, retry, throwError, timer} from 'rxjs';
 
-@Injectable()
-export class DataFlowInterceptor implements HttpInterceptor {
-
-  private processingHttpCount = 0;
-
-  constructor(
-    private snackBar: MatSnackBar,
-    public app: AppService
-  ) {
-  }
-
-  intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
-    this.app.showLoadingBarSubject.next(true);
-    this.processingHttpCount++;
-    return next.handle(req.clone({
-      url: `/data-flow${req.url.startsWith('/') ? req.url : '/' + req.url}`
-    }))
-      .pipe(
-        debounceTime(1000),
-        // 失败时重试2次
-        retry(2),
-        mergeMap((event: any) => {
-          if (event instanceof HttpResponseBase) {
-            // HTTP返回代码正常
-            if (event.status >= 200 && event.status < 400) {
-              if (event instanceof HttpResponse) {
-                const body = event.body;
-                if (body && body.success) {
-                  // 取出响应体数据的data部分
-                  return of(new HttpResponse(Object.assign(event, {body: body.data})));
-                } else {
-                  throw Error(body.msg);
-                }
-              }
-            }
-          }
-          return of(event);
-        }), catchError((err: HttpErrorResponse) => {
-          this.app.showSnackBar(err.message);
-          console.error(err.message);
-          return throwError(err);
-        }), finalize(() => {
-          setTimeout(() => this.app.showLoadingBarSubject.next(--this.processingHttpCount !== 0), 2000);
-        }));
-  }
+@Injectable({providedIn: 'root'})
+export class RequestState {
+  readonly pending = signal(0);
+  readonly readOnly = signal(true);
 }
+
+interface ApiResult {
+  success: boolean;
+  data: unknown;
+  msg?: string;
+}
+
+export const dataFlowInterceptor: HttpInterceptorFn = (req, next) => {
+  const path = req.url.replace(/^\//, '');
+  if (!/^(flow-config|monitor|connectors|audit|datasources)(\/|$)/.test(path)) return next(req);
+  const state = inject(RequestState);
+  const canRetry = req.method === 'GET' && path !== 'flow-config/reload';
+  return defer(() => {
+    state.pending.update(count => count + 1);
+    return next(req.clone({url: '/data-flow/' + path}));
+  }).pipe(
+    finalize(() => state.pending.update(count => count - 1)),
+    retry({
+      count: canRetry ? 2 : 0,
+      delay: (error, attempt) => error instanceof HttpErrorResponse && [0, 502, 503, 504].includes(error.status)
+        ? timer(300 * attempt) : throwError(() => error)
+    }),
+    map(event => {
+      if (!(event instanceof HttpResponse)) return event;
+      const body = event.body as ApiResult | null;
+      if (!body?.success) throw new Error(body?.msg || '服务端返回了无效响应');
+      if (path === 'flow-config' && req.method === 'GET') {
+        state.readOnly.set(event.headers.get('X-Flow-Read-Only') === 'true');
+      }
+      return event.clone({body: body.data});
+    })
+  );
+};

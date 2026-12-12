@@ -20,15 +20,15 @@ spring:
   data:
     mongodb:
       uri: mongodb://data-flow:data-flow@host.docker.internal:27017/data-flow
-  redis:
-    port: 6380
-    password: 58603924715
-    lettuce:
-      pool:
-        max-idle: 8
-        min-idle: 1
-        max-active: 10
-    host: host.docker.internal
+    redis:
+      port: 6380
+      password: 58603924715
+      lettuce:
+        pool:
+          max-idle: 8
+          min-idle: 1
+          max-active: 10
+      host: host.docker.internal
 server:
   servlet:
     context-path: /data-flow
@@ -59,6 +59,13 @@ data-flow:
           - spider_weibo
           - canal_default
         ack-mode: MANUAL
+    # 消费重试与死信, 不配置 dlq-topic 时失败批次不提交 offset, 由 Kafka 重新投递
+    ingest:
+      max-attempts: 3
+      backoff-millis: 200
+      dlq-topic: canal_dead_letter
+      dlq-properties:
+        bootstrap-servers: host.docker.internal:9092
     enable-http-invoke: true
     kafka-msg:
       # json-msg-convert-config:

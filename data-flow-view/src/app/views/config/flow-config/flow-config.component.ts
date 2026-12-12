@@ -1,147 +1,114 @@
-import {AfterViewInit, Component, OnInit, ViewChild} from '@angular/core';
-import {MatTableDataSource} from '@angular/material/table';
-import {FlowConfig} from '../../../model/flow-config';
-import {MatPaginator} from '@angular/material/paginator';
-import {MatSort} from '@angular/material/sort';
-import {SelectionModel} from '@angular/cdk/collections';
-import {AppService} from '../../../service/app.service';
-import {animate, state, style, transition, trigger} from '@angular/animations';
-import {MatDialog} from '@angular/material/dialog';
-import {FlowConfigEditDialogComponent} from './flow-config-edit-dialog.component';
-import {ConfirmDialogComponent} from '../../../dialog/confirm-dialog.component';
+import {AfterViewInit, Component, effect, inject, ViewChild} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
+import {SelectionModel} from '@angular/cdk/collections';
+import {MatDialog} from '@angular/material/dialog';
+import {MatTableDataSource, MatTableModule} from '@angular/material/table';
+import {MatSort, MatSortModule} from '@angular/material/sort';
+import {MatPaginator, MatPaginatorIntl, MatPaginatorModule} from '@angular/material/paginator';
+import {filter, switchMap} from 'rxjs';
+import {FlowConfig} from '../../../model/flow-config';
+import {AppService} from '../../../service/app.service';
+import {FlowEditorService, Draft} from '../../../service/flow-editor.service';
+import {RouterLink} from '@angular/router';
+import {ConfirmDialogComponent} from '../../../dialog/confirm-dialog.component';
+
+function paginatorLabels(): MatPaginatorIntl {
+  const labels = new MatPaginatorIntl();
+  labels.itemsPerPageLabel = '每页条数';
+  labels.nextPageLabel = '下一页';
+  labels.previousPageLabel = '上一页';
+  labels.firstPageLabel = '首页';
+  labels.lastPageLabel = '末页';
+  labels.getRangeLabel = (page, size, length) =>
+    length ? `${page * size + 1}–${Math.min((page + 1) * size, length)} / ${length}` : '共 0 条';
+  return labels;
+}
 
 @Component({
+  providers: [{provide: MatPaginatorIntl, useFactory: paginatorLabels}],
   selector: 'app-flow-config',
+  imports: [RouterLink, MatTableModule, MatSortModule, MatPaginatorModule],
   templateUrl: './flow-config.component.html',
-  styleUrls: ['./flow-config.component.css'],
-  animations: [
-    trigger('detailExpand', [
-      state('collapsed', style({height: '0px', minHeight: '0'})),
-      state('expanded', style({height: '*'})),
-      transition('expanded <=> collapsed', animate('225ms cubic-bezier(0.4, 0.0, 0.2, 1)')),
-    ]),
-  ],
+  styleUrl: './flow-config.component.css'
 })
-export class FlowConfigComponent implements OnInit, AfterViewInit {
+export class FlowConfigComponent implements AfterViewInit {
+  readonly app = inject(AppService);
+  readonly editor = inject(FlowEditorService);
+  private readonly dialog = inject(MatDialog);
+  private readonly http = inject(HttpClient);
+  readonly columns = [
+    {field: '_id', label: '数据流 ID'}, {field: 'source', label: '数据源'},
+    {field: 'schema', label: '数据库'}, {field: 'name', label: '源表'}
+  ];
+  readonly displayed = [...this.columns.map(c => c.field), 'operation'];
+  readonly editable = ['select', ...this.displayed];
+  readonly dataSource = new MatTableDataSource<FlowConfig>();
+  readonly selection = new SelectionModel<FlowConfig>(true);
+  @ViewChild(MatPaginator) paginator!: MatPaginator;
+  @ViewChild(MatSort) sort!: MatSort;
 
-  constructor(public app: AppService,
-              public dialog: MatDialog,
-              public http: HttpClient) { }
-
-  ngOnInit(): void {
-  }
-
-  displayedColumns: string[] = ['_id', 'source', 'schema', 'name'];
-  dataSource: MatTableDataSource<FlowConfig> = new MatTableDataSource<FlowConfig>([]);
-  @ViewChild(MatPaginator) paginator: MatPaginator;
-  @ViewChild(MatSort) sort: MatSort;
-  tableExpandedRow: FlowConfig | null;
-
-  applyFilter(event: Event) {
-    const filterValue = (event.target as HTMLInputElement).value;
-    this.dataSource.filter = filterValue.trim().toLowerCase();
-  }
-
-  initTable = (flowList: FlowConfig[]) => {
-    this.dataSource = new MatTableDataSource<FlowConfig>(flowList)
-    this.dataSource.paginator = this.paginator
-    this.dataSource.sort = this.sort
-    this.selection.clear();
+  constructor() {
+    effect(() => {
+      this.dataSource.data = this.app.flows();
+      this.selection.clear();
+    });
   }
 
   ngAfterViewInit(): void {
-    this.app.allFlowConfigList.subscribe(s => this.initTable(s))
+    this.dataSource.paginator = this.paginator;
+    this.dataSource.sort = this.sort;
   }
 
-  selection = new SelectionModel<FlowConfig>(true, []);
-
-  getSelectFlowIdList = (): string[] => {
-    return (this.selection? this.selection.selected : []).map(f => f['_id'])
+  applyFilter(value: string): void {
+    this.selection.clear();
+    this.dataSource.filter = value.trim().toLowerCase();
+    this.paginator.firstPage();
   }
 
-  /** Whether the number of selected elements matches the total number of rows. */
-  isAllSelected() {
-    const numSelected = this.selection.selected.length;
-    const numRows = this.dataSource.data.length;
-    return numSelected === numRows;
+  isAllSelected(): boolean {
+    return this.selection.hasValue() && this.selection.selected.length === this.dataSource.filteredData.length;
   }
 
-  /** Selects all rows if they are not all selected; otherwise clear selection. */
-  masterToggle() {
-    this.isAllSelected() ?
-      this.selection.clear() :
-      this.dataSource.data.forEach(row => this.selection.select(row));
+  masterToggle(): void {
+    if (this.isAllSelected()) this.selection.clear();
+    else this.selection.select(...this.dataSource.filteredData);
   }
 
-  /** The label for the checkbox on the passed row */
-  checkboxLabel(row?: FlowConfig): string {
-    if (!row) {
-      return `${this.isAllSelected() ? 'select' : 'deselect'} all`;
-    }
-    return `${this.selection.isSelected(row) ? 'deselect' : 'select'} row ${row._id}`;
-  }
-
-  deleteFlows = (flowIds: string[]) => {
-    if(!!!flowIds || flowIds.length === 0){
-      this.app.showSnackBar('未选择任何条目')
-      return
-    }
+  deleteFlows(flows: FlowConfig[]): void {
+    if (!flows.length || this.app.state.readOnly()) return;
+    const flowIds = flows.map(flow => flow._id);
     this.dialog.open(ConfirmDialogComponent, {
-      width: '400px',
-      data: {
-        title: '确认删除以下flow？',
-        msg: flowIds.join('\n')
-      }
-    }).afterClosed().subscribe(s => {
-      if(s) {
-        this.http.delete('flow-config', {
-          params: {flowIds}
-        }).subscribe(s => {
-          this.app.showSnackBar(`删除${s}条配置`)
-          this.app.refreshAllFlowConfigList()
-        })
-      }
-    })
-  }
-
-  reloadServerFlow = () => {
-    this.http.get('/flow-config/reload').subscribe(s => {
-      if(s){
-        this.app.showSnackBar('server reload flow success')
-      }else {
-        this.app.showSnackBar('server reload none flow')
-      }
-    })
-  }
-
-  editFlowConfig = (flowConfig: FlowConfig) => this.openEditor(flowConfig, 'update')
-
-  addFlowConfig = () => {
-    const flowConfig: FlowConfig = {
-      _id: "",
-      source: "__default",
-      schema: "__default",
-      name: "__default",
-      node_list: [
-
-      ]
-    }
-    this.openEditor(flowConfig, 'new')
-  }
-
-  private openEditor = (flowConfig: FlowConfig, type: string) => {
-    this.dialog.open(FlowConfigEditDialogComponent, {
-      width: '95vw',
-      height: '90vh',
-      maxWidth: '92vw',
-      disableClose: true,
-      autoFocus: false,
-      data: {
-        type: type,
-        initFlowConfig: flowConfig
+      data: {title: '确认删除以下数据流？', msg: flowIds.join('\n')}
+    }).afterClosed().pipe(
+      filter(Boolean),
+      switchMap(() => this.http.delete<number>('/flow-config', {params: {flowIds}}))
+    ).subscribe({
+      next: count => {
+        this.app.showSnackBar(`已删除 ${count} 条配置，请重新加载服务端配置使变更生效`);
+        this.app.refreshAllFlowConfigList();
       },
-      id: 'flow-config-edit-dialog'
-    })
+      error: error => this.app.showSnackBar(this.app.errorText(error))
+    });
+  }
+
+  reloadServerFlow(): void {
+    this.http.get<number>('/flow-config/reload').subscribe({
+      next: () => this.app.showSnackBar('已发送重新加载请求'),
+      error: error => this.app.showSnackBar(this.app.errorText(error))
+    });
+  }
+
+  removeDraft(draft: Draft) {
+    this.dialog.open(ConfirmDialogComponent, {
+      data: {title: '删除本地草稿？', msg: draft.name}
+    }).afterClosed().subscribe(ok => { if (ok) this.editor.remove(draft.id); });
+  }
+
+  async openVersions(flow: FlowConfig) {
+    const {VersionHistoryComponent} = await import('./version-history.component');
+    this.dialog.open(VersionHistoryComponent, {
+      data: {flow, readOnly: this.app.state.readOnly()},
+      width: '720px', maxWidth: '95vw', maxHeight: '92dvh', ariaLabel: '配置版本'
+    });
   }
 }

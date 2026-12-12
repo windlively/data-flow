@@ -20,11 +20,11 @@ spring:
   data:
     mongodb:
       uri: mongodb://data-flow:123456@127.0.0.1:27017/data-flow
-  redis:
-    port: 6380
-    password: 123456
-    lettuce:
-      pool:
+    redis:
+      port: 6380
+      password: 123456
+      lettuce:
+        pool:
         max-idle: 8
         min-idle: 1
         max-active: 10

@@ -55,7 +55,7 @@ public class LocalConfigDataFlowManager extends ConfigurableDataFlowManager {
 
     @Override
     public List<Map<String, Object>> getFlowConfig(String source, String schema, String name) {
-        return null;
+        return Collections.emptyList();
     }
 
     @Override

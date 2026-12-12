@@ -2,6 +2,7 @@ package ink.windlively.dataflow.demo;
 
 import ink.windlively.dataflow.core.Registry;
 import ink.windlively.dataflow.core.SpringELExpressionService;
+import ink.windlively.dataflow.core.flow.ConfigurableDataFlowManager;
 import ink.windlively.dataflow.core.flow.DataFlowManager;
 import ink.windlively.dataflow.core.node.resolver.DefaultConfigurationResolver;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +20,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.yaml.snakeyaml.Yaml;
 import redis.embedded.RedisServer;
-import springfox.documentation.swagger2.annotations.EnableSwagger2;
 
 import java.io.IOException;
 
@@ -32,7 +32,6 @@ import java.io.IOException;
 )
 @Slf4j
 @EnableScheduling
-@EnableSwagger2
 public class DataFlowDemoApplication implements DisposableBean, InitializingBean {
 
     private static RedisServer redisServer;
@@ -44,15 +43,14 @@ public class DataFlowDemoApplication implements DisposableBean, InitializingBean
         int port = 6379;
         try {
             //noinspection ConstantConditions
-            port = parser.parseExpression("[spring][redis][port]").getValue(load, Integer.class);
+            port = parser.parseExpression("[spring][data][redis][port]").getValue(load, Integer.class);
         }catch (Exception ex){
-            log.info("not found spring.redis.port config, embedded redis port is set to 6379");
+            log.info("not found spring.data.redis.port config, embedded redis port is set to 6379");
         }
 
-        redisServer = RedisServer.builder()
+        redisServer = RedisServer.newRedisServer()
                 .port(port)
-                //.redisExecProvider(customRedisExec) //com.github.kstyrc (not com.orange.redis-embedded)
-                .setting("maxmemory 128M") //maxheap 128M
+                .setting("maxmemory 128M")
                 .build();
         redisServer.start();
     }
@@ -63,8 +61,8 @@ public class DataFlowDemoApplication implements DisposableBean, InitializingBean
     }
 
     @Bean
-    DataFlowManager dataFlowManager(Registry<DefaultConfigurationResolver> nodeConfigResolver,
-                                    SpringELExpressionService springELExpressionService){
+    ConfigurableDataFlowManager dataFlowManager(Registry<DefaultConfigurationResolver> nodeConfigResolver,
+                                                SpringELExpressionService springELExpressionService){
         return new LocalConfigDataFlowManager(nodeConfigResolver, springELExpressionService);
     }
 

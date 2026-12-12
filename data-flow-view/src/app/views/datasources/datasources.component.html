@@ -1,0 +1,140 @@
+<section class="heading">
+  <div>
+    <h1>数据源管理</h1>
+    <p>托管 MySQL / Redis / Kafka / RocketMQ 连接，保存后即时接入运行时，数据流节点按名称引用</p>
+  </div>
+  <div class="actions">
+    @if (data() && !writable()) { <span class="readonly"><flow-icon name="lock"/>配置只读</span> }
+    <input class="search" type="search" placeholder="搜索名称或地址" aria-label="搜索数据源"
+           [ngModel]="term()" (ngModelChange)="term.set($event)">
+    <button class="icon" (click)="load()" [disabled]="loading()" title="刷新连接列表" aria-label="刷新连接列表">
+      <flow-icon name="refresh" [class.spin]="loading()"/>
+    </button>
+    @if (writable()) {
+      <button class="primary" (click)="openCreate()"><flow-icon name="plus"/>新增数据源</button>
+    }
+  </div>
+</section>
+
+@if (error()) {
+  <div class="notice" role="alert">连接列表加载失败，{{error()}}
+    <button (click)="load()">重试</button>
+  </div>
+}
+
+@if (data(); as list) {
+  <section class="metrics">
+    <article class="panel metric">
+      <div><flow-icon name="plug"/>托管连接</div>
+      <strong>{{managed().length}}</strong> 个
+    </article>
+    <article class="panel metric">
+      <div><flow-icon name="bolt"/>运行中</div>
+      <strong>{{running()}}</strong> 个
+    </article>
+    <article class="panel metric">
+      <div><flow-icon name="database"/>配置文件内置</div>
+      <strong>{{builtIn().length}}</strong> 个
+    </article>
+    <article class="panel metric" [class.attention]="attention() > 0">
+      <div><flow-icon name="clock"/>待处理</div>
+      <strong>{{attention()}}</strong> 个
+    </article>
+  </section>
+
+  <section class="panel managed">
+    <div class="panel-head">
+      <h2><flow-icon name="plug"/>托管连接</h2>
+      <p>{{managed().length ? '保存后立即注册到 JDBC / MQ / Redis 运行时容器' : '在控制台维护连接，无需修改配置文件'}}</p>
+    </div>
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="按类型筛选连接">
+        @for (option of filters(); track option.type) {
+          <button [attr.aria-pressed]="typeFilter() === option.type" (click)="typeFilter.set(option.type)">
+            {{option.label}}<b>{{option.count}}</b>
+          </button>
+        }
+      </div>
+      <small>显示 {{visible().length}} / {{managed().length}}</small>
+    </div>
+
+    @if (visible().length) {
+      @for (item of visible(); track item.name; let i = $index) {
+        <article class="row" [style.--i]="i">
+          <div class="identity">
+            <span [class]="'type-icon t-' + item.type"><flow-icon [name]="meta(item.type).icon"/></span>
+            <div class="titles">
+              <div class="name-line">
+                <b>{{item.name}}</b>
+                <span [class]="'type t-' + item.type">{{meta(item.type).label}}</span>
+                @if (item.ssh) {
+                  <span class="ssh-tag" [title]="'SSH 跳板 ' + (item.sshUsername || '') + '@' + (item.sshHost || '')">
+                    <flow-icon name="lock"/>SSH
+                  </span>
+                }
+                <span [class]="'status ' + status(item).tone" [title]="item.error || ''">{{status(item).text}}</span>
+              </div>
+              <small>{{item.description || '未填写说明'}}</small>
+            </div>
+          </div>
+          <code class="address" [title]="address(item)">{{address(item) || '未配置地址'}}</code>
+          <span class="updated">{{item.updatedAt ? (item.updatedAt | date:'MM-dd HH:mm') : '—'}}</span>
+          <div class="interactions">
+            <button (click)="testSaved(item)" [disabled]="testing() === item.name" title="测试已保存的连接">
+              <flow-icon name="refresh" [class.spin]="testing() === item.name"/>测试
+            </button>
+            @if (writable()) {
+              <button (click)="openEdit(item)"><flow-icon name="edit"/>编辑</button>
+              <button class="icon danger" (click)="remove(item)" [attr.aria-label]="'删除 ' + item.name" title="删除连接">
+                <flow-icon name="trash"/>
+              </button>
+            }
+          </div>
+          @if (item.error) { <p class="row-error" role="alert">{{item.error}}</p> }
+        </article>
+      }
+    } @else if (!managed().length) {
+      <div class="empty-cta">
+        <flow-icon name="plug"/>
+        <b>还没有托管连接</b>
+        <p>创建后可直接被数据流节点按名称引用，支持 MySQL、Redis、Kafka 与 RocketMQ。</p>
+        @if (writable()) {
+          <button class="primary" (click)="openCreate()"><flow-icon name="plus"/>新建第一个连接</button>
+        } @else {
+          <small>当前为只读模式，请在可写实例中维护连接</small>
+        }
+      </div>
+    } @else {
+      <div class="empty">没有匹配的连接，试试其他关键词或类型</div>
+    }
+  </section>
+
+  <section class="panel builtin">
+    <div class="panel-head">
+      <h2><flow-icon name="lock"/>配置文件内置</h2>
+      <p>来自 application.yml，随部署生效，不可在控制台修改</p>
+    </div>
+    @for (item of builtIn(); track item.name; let i = $index) {
+      <article class="row" [style.--i]="i">
+        <div class="identity">
+          <span [class]="'type-icon t-' + item.type"><flow-icon [name]="meta(item.type).icon"/></span>
+          <div class="titles">
+            <div class="name-line">
+              <b>{{item.name}}</b>
+              <span [class]="'type t-' + item.type">{{meta(item.type).label}}</span>
+              <span class="status ok">运行中</span>
+            </div>
+            <small>{{item.description || '内置连接'}}</small>
+          </div>
+        </div>
+        <code class="address">{{address(item) || '—'}}</code>
+        <span class="updated">application.yml</span>
+        <div class="interactions"><span class="tag"><flow-icon name="lock"/>只读</span></div>
+      </article>
+    } @empty {
+      <div class="empty">当前没有配置文件内置连接</div>
+    }
+  </section>
+} @else if (!error()) {
+  <section class="panel empty">正在读取数据源连接…</section>
+}

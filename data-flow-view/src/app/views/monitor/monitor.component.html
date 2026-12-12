@@ -1,13 +1,14 @@
-<mat-tab-group>
-  <mat-tab label="集群数据">
-    <nz-row>
-      <nz-col nzSpan="24">
-        <statistics-template></statistics-template>
-      </nz-col>
-    </nz-row>
-  </mat-tab>
-
-  <mat-tab label="实例列表">
-    <instance-status></instance-status>
-  </mat-tab>
-</mat-tab-group>
+<section class="heading">
+  <div><h1>集群监控</h1><p>集群与实例的实时处理统计</p></div>
+  <div class="actions">
+    <select class="search" aria-label="监控范围" #scope
+            (change)="selected = instances[scope.selectedIndex - 1] || cluster">
+      <option [selected]="selected === cluster">全部实例</option>
+      @for (instance of instances; track instance.name) {
+        <option [selected]="selected.name === instance.name">{{instance.name}} · {{instance.active ? '在线' : '离线'}}</option>
+      }
+    </select>
+    <button (click)="getInstanceList()" [disabled]="loading">刷新实例</button>
+  </div>
+</section>
+<statistics-template [instance]="selected" />

@@ -1,0 +1,462 @@
+<div class="canvas" [class.panning]="panning()" (pointerdown)="startPan($event)" (pointermove)="movePan($event)"
+     (pointerup)="endPan($event)" (pointercancel)="endPan($event)" (wheel)="onWheel($event)">
+  <div class="canvas-toolbar">
+    @if (!locked()) { <button class="accent" (click)="add()"><flow-icon name="plus"/>添加节点</button> }
+    <button (click)="fit()"><flow-icon name="expand"/>适应画布</button>
+  </div>
+  <div class="viewport" [style.transform]="viewport()">
+    <div class="rows">
+      <div class="input-row">
+        <span class="input-icon"><flow-icon name="arrow"/></span>
+        <span class="input-label"><b>输入数据</b><small>canal 消息</small></span>
+      </div>
+      @for (item of nodes(); track $index) {
+        <span class="row-connector" aria-hidden="true"><flow-icon name="arrow"/></span>
+        <article class="node-row" [class.selected]="index() === $index" [class.dragging]="dragFrom() === $index"
+                 [class.drop-target]="dropTarget() === $index && dragFrom() !== $index" [attr.draggable]="!locked()"
+                 (click)="choose($index)" (dragstart)="dragStart($index, $event)" (dragover)="dragOverCard($index, $event)"
+                 (drop)="dropOn($index, $event)" (dragend)="dragEnd()">
+          <span class="node-title" [title]="item.node_name"><flow-icon name="layers"/><b>{{item.node_name || '未命名节点'}}</b></span>
+          <div class="chain">
+            @for (step of stepsOf(item); track step.key) {
+              <span class="stage-wrap">
+                @if (!$first) { <flow-icon class="connector" name="arrow"/> }
+                <span class="stage" [class.inactive]="step.disabled" [class.sink]="!!step.destination"
+                      [title]="step.destination ? step.name + ' → ' + step.destination : step.key">
+                  <flow-icon [name]="step.icon"/>
+                  <span class="stage-label">{{step.name}}@if (step.destination) {<small>{{step.destination}}</small>}</span>
+                </span>
+              </span>
+            } @empty { <span class="stage inactive">无处理步骤</span> }
+          </div>
+          <span class="drag-handle" aria-hidden="true">⠿</span>
+        </article>
+      }
+      <span class="row-connector" aria-hidden="true"><flow-icon name="arrow"/></span>
+      <div class="end-row">
+        <span class="end-icon"><flow-icon name="check"/></span>
+        <span class="input-label"><b>结束</b><small>数据流处理完成</small></span>
+      </div>
+    </div>
+  </div>
+  @if (nodes().length) { <p class="canvas-hint">拖动整行调整执行顺序，点击节点在右侧配置</p> }
+  <div class="zoombar">
+    <button (click)="zoomBy(-0.1)" aria-label="缩小">−</button><span>{{zoomPercent()}}%</span>
+    <button (click)="zoomBy(0.1)" aria-label="放大">＋</button>
+  </div>
+</div>
+@if (current(); as node) {
+  <aside class="inspector">
+    <datalist id="node-fields">
+      @for (field of fieldOptions(); track field) { <option [value]="field"></option> }
+    </datalist>
+    <div class="options">
+    <div class="node-head">
+      <div class="basic">
+        <label>节点名称<input class="search" [value]="node.node_name" [disabled]="locked()" #name
+          (input)="patch('node_name', name.value)"></label>
+        <label class="switch"><input type="checkbox" [checked]="node['simple_copy_fields']" [disabled]="locked()"
+          (change)="patch('simple_copy_fields', copy.checked)" #copy>复制输入字段</label>
+        <label class="switch"><input type="checkbox" [checked]="node.skip_if_exception" [disabled]="locked()"
+          (change)="patch('skip_if_exception', skip.checked)" #skip>异常时跳过节点</label>
+      </div>
+      @if (!locked()) {
+        <div class="actions">
+          <button class="icon" title="上移" [disabled]="!index()" (click)="move(-1)"><flow-icon name="up"/></button>
+          <button class="icon" title="下移" [disabled]="index() === nodes().length - 1" (click)="move(1)"><flow-icon name="down"/></button>
+          <button class="icon danger" title="删除节点" (click)="remove()"><flow-icon name="trash"/></button>
+        </div>
+      }
+    </div>
+    <p class="tip">常用逻辑直接选表单；只有复杂表达式、SQL 和条件分支才需要展开“高级”。</p>
+
+    <section class="card">
+      <div class="section-head">
+        <div><b>1. 数据过滤</b><small>不满足条件的记录不会继续处理</small></div>
+        <label class="switch"><input type="checkbox" [checked]="filterAdvanced()" [disabled]="locked()"
+          (change)="setFilterAdvanced(advanced.checked)" #advanced>高级表达式</label>
+      </div>
+      @if (filterAdvanced()) {
+        <label>过滤表达式
+          <input class="search" list="node-fields" [value]="filterText()" [disabled]="locked()" #filter
+            placeholder="[amount] > 0 && [status] == 'PAID'" (change)="patch('filter', filter.value || undefined)">
+        </label>
+        <p class="micro">高级 SpEL：输入字段用 <code>[field]</code>，节点上下文用 <code>context.field</code>。</p>
+      } @else {
+        <div class="filter-bar">
+          <label>条件关系
+            <select class="search" [value]="filterForm().logic" [disabled]="locked()" #logic
+              (change)="setFilterLogic(logic.value)">
+              <option value="&&">满足全部条件</option>
+              <option value="||">满足任一条件</option>
+            </select>
+          </label>
+          @if (!locked()) { <button class="text" (click)="addCondition()"><flow-icon name="plus"/>添加条件</button> }
+        </div>
+        @for (condition of filterForm().conditions; track $index) {
+          <div class="condition-row">
+            <input class="search" list="node-fields" [value]="condition.field" [disabled]="locked()" #conditionField
+              placeholder="字段，例如 amount" (change)="updateCondition($index, {field: conditionField.value})">
+            <select class="search" [value]="condition.operator" [disabled]="locked()" #operator
+              (change)="setConditionOperator($index, operator.value)">
+              @for (item of operators; track item.value) {
+                <option [value]="item.value" [selected]="item.value === condition.operator">{{item.label}}</option>
+              }
+            </select>
+            <select class="search" [value]="condition.valueType"
+              [disabled]="locked() || condition.operator === 'isNull' || condition.operator === 'notNull' || condition.operator === 'contains' || condition.operator === 'startsWith' || condition.operator === 'endsWith'"
+              #valueType (change)="setConditionValueType($index, valueType.value)">
+              <option value="string">文本</option>
+              <option value="number">数字</option>
+              <option value="boolean">布尔</option>
+            </select>
+            <input class="search condition-value" [value]="condition.value"
+              [disabled]="locked() || condition.operator === 'isNull' || condition.operator === 'notNull'" #conditionValue
+              placeholder="比较值" (change)="updateCondition($index, {value: conditionValue.value})">
+            @if (!locked()) {
+              <button class="icon" title="移除条件" (click)="removeCondition($index)"><flow-icon name="close"/></button>
+            }
+          </div>
+        } @empty {
+          <p class="micro">未设置过滤条件，所有记录都会通过。</p>
+        }
+      }
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div><b>2. 上下文查询</b><small>先查出关联数据，后续可直接引用</small></div>
+        @if (!locked()) { <button class="text" (click)="addLookup()"><flow-icon name="plus"/>添加上下文</button> }
+      </div>
+      @for (lookup of lookups(); track lookup.index) {
+        <article class="lookup">
+          <div class="lookup-head">
+            <label>变量名<input class="search" [value]="lookup.form.name" [disabled]="locked()" #lookupName
+              (change)="updateLookup(lookup, {name: lookupName.value})"></label>
+            <label>取值方式
+              <select class="search" [value]="lookup.form.mode" [disabled]="locked()" #lookupMode
+                (change)="setLookupMode(lookup, lookupMode.value)">
+                <option value="query">按字段查询</option>
+                <option value="sql">SQL 查询</option>
+                <option value="expression">表达式</option>
+              </select>
+            </label>
+            @if (!locked()) {
+              <button class="icon" title="移除上下文" (click)="removeLookup(lookup)"><flow-icon name="close"/></button>
+            }
+          </div>
+          @if (lookup.form.mode === 'query') {
+            <div class="query-grid">
+              <label>数据源<input class="search" [value]="lookup.form.dataSource" [disabled]="locked()" #querySource
+                placeholder="master" (change)="updateLookup(lookup, {dataSource: querySource.value})"></label>
+              <label>结果类型
+                <select class="search" [value]="lookup.form.resultType" [disabled]="locked()" #queryType
+                  (change)="updateLookup(lookup, {resultType: queryType.value})">
+                  <option value="map">单行对象 map</option>
+                  <option value="list">列表 list</option>
+                  <option value="object">对象 object</option>
+                </select>
+              </label>
+              <label>表名<input class="search" [value]="lookup.form.table" [disabled]="locked()" #table
+                placeholder="business_db.book_info" (change)="updateLookup(lookup, {table: table.value})"></label>
+              <label>返回列<input class="search" [value]="lookup.form.columns" [disabled]="locked()" #columns
+                placeholder="*" (change)="updateLookup(lookup, {columns: columns.value})"></label>
+              <label>匹配字段<input class="search" [value]="lookup.form.matchField" [disabled]="locked()" #matchField
+                placeholder="id" (change)="updateLookup(lookup, {matchField: matchField.value})"></label>
+              <label>匹配字段值<input class="search" list="node-fields" [value]="lookup.form.matchValue"
+                [disabled]="locked()" #matchValue placeholder="book_id" (change)="updateLookup(lookup, {matchValue: matchValue.value})"></label>
+            </div>
+            <p class="micro">会生成 <code>SELECT … FROM … WHERE 字段 = $&#123;...&#125;</code>，复杂查询请切换到 SQL 模式。</p>
+          } @else if (lookup.form.mode === 'sql') {
+            <div class="query-grid">
+              <label>数据源<input class="search" [value]="lookup.form.dataSource" [disabled]="locked()" #sqlSource
+                placeholder="master" (change)="updateLookup(lookup, {dataSource: sqlSource.value})"></label>
+              <label>结果类型
+                <select class="search" [value]="lookup.form.resultType" [disabled]="locked()" #sqlType
+                  (change)="updateLookup(lookup, {resultType: sqlType.value})">
+                  <option value="map">单行对象 map</option>
+                  <option value="list">列表 list</option>
+                  <option value="object">对象 object</option>
+                </select>
+              </label>
+            </div>
+            <label>SQL 查询
+              <textarea rows="3" [value]="lookup.form.sql" [disabled]="locked()" #lookupSql
+                (change)="updateLookup(lookup, {sql: lookupSql.value})"></textarea>
+            </label>
+          } @else {
+            <label>表达式
+              <input class="search" list="node-fields" [value]="lookup.form.expression" [disabled]="locked()" #lookupExpression
+                placeholder="[id]" (change)="updateLookup(lookup, {expression: lookupExpression.value})">
+            </label>
+          }
+          <details class="micro-details">
+            <summary>高级选项</summary>
+            <label>执行条件<input class="search" [value]="lookup.form.onCondition" [disabled]="locked()" #onCondition
+              placeholder="例如 [amount] > 0" (change)="updateLookup(lookup, {onCondition: onCondition.value})"></label>
+          </details>
+        </article>
+      } @empty {
+        <p class="micro">没有上下文变量。需要关联查询或预计算时再添加。</p>
+      }
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div><b>3. 字段映射</b><small>选择常用转换方式，只有复杂计算才写表达式</small></div>
+        @if (!locked()) { <button class="text" (click)="addMapping()"><flow-icon name="plus"/>添加字段</button> }
+      </div>
+      @for (mapping of mappings(); track mapping.key) {
+        <div class="mapping">
+          <input class="search mapping-key" [value]="mapping.key" [disabled]="locked()" #target
+            aria-label="目标字段" (change)="renameMapping(mapping.key, target)">
+          <select class="search" [value]="mapping.form.mode" [disabled]="locked()" #mappingMode
+            (change)="setMappingMode(mapping, mappingMode.value)">
+            @for (mode of mappingModes; track mode.value) {
+              <option [value]="mode.value" [selected]="mode.value === mapping.form.mode">{{mode.label}}</option>
+            }
+          </select>
+          <div class="mapping-value">
+            @switch (mapping.form.mode) {
+              @case ('copy') {
+                <input class="search" list="node-fields" [value]="mapping.form.source" [disabled]="locked()" #copyField
+                  placeholder="来源字段，例如 id 或 bookInfo.name" (change)="updateMapping(mapping, {source: copyField.value})">
+              }
+              @case ('constant') {
+                <select class="search" [value]="mapping.form.constantType" [disabled]="locked()" #constantType
+                  (change)="setMappingConstantType(mapping, constantType.value)">
+                  <option value="string">文本</option><option value="number">数字</option><option value="boolean">布尔</option>
+                </select>
+                <input class="search" [value]="mapping.form.constant" [disabled]="locked()" #constantValue
+                  placeholder="固定值" (change)="updateMapping(mapping, {constant: constantValue.value})">
+              }
+              @case ('now') {
+                <span class="fixed-value">写入处理时的当前时间</span>
+              }
+              @case ('date') {
+                <input class="search" list="node-fields" [value]="mapping.form.source" [disabled]="locked()" #dateField
+                  placeholder="日期字段" (change)="updateMapping(mapping, {source: dateField.value})">
+                <input class="search" [value]="mapping.form.pattern" [disabled]="locked()" #pattern
+                  placeholder="yyyy-MM-dd HH:mm:ss" (change)="updateMapping(mapping, {pattern: pattern.value})">
+              }
+              @case ('math') {
+                <input class="search" list="node-fields" [value]="mapping.form.left" [disabled]="locked()" #left
+                  placeholder="左字段" (change)="updateMapping(mapping, {left: left.value})">
+                <select class="search operator" [value]="mapping.form.operator" [disabled]="locked()" #mathOperator
+                  (change)="updateMapping(mapping, {operator: mathOperator.value})">
+                  <option value="+">+</option><option value="-">-</option><option value="*">×</option><option value="/">÷</option>
+                </select>
+                <input class="search" [value]="mapping.form.right" [disabled]="locked()" #right
+                  placeholder="右字段或数字" (change)="updateMapping(mapping, {right: right.value})">
+              }
+              @default {
+                <input class="search" list="node-fields" [value]="mapping.form.expression" [disabled]="locked()" #expression
+                  placeholder="[count] * [bookInfo][price]" (change)="updateMapping(mapping, {expression: expression.value})">
+              }
+            }
+          </div>
+          @if (!locked()) {
+            <button class="icon" title="移除字段" (click)="removeMapping(mapping.key)"><flow-icon name="close"/></button>
+          }
+          @if (mapping.form.mode === 'custom') {
+            <p class="mapping-note">高级表达式：输入字段 <code>[field]</code>，上下文 <code>context.field</code>，已生成字段 <code>#res[field]</code>。</p>
+          }
+        </div>
+      } @empty {
+        <p class="micro">暂无字段映射。开启“复制输入字段”可直接透传，或添加需要转换的字段。</p>
+      }
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div><b>4. 输出目标</b><small>可以同时写入数据库、消息队列、HTTP 和 Redis</small></div>
+        @if (!locked()) {
+          <div class="add-sinks">
+            @if (!database()) { <button class="text" (click)="addSink('export_to_rdb')">＋ 数据库</button> }
+            @if (!queue()) { <button class="text" (click)="addSink('export_to_mq')">＋ 消息队列</button> }
+            @if (!http()) { <button class="text" (click)="addSink('export_to_http')">＋ HTTP</button> }
+            @if (!redis()) { <button class="text" (click)="addSink('export_to_redis')">＋ Redis</button> }
+          </div>
+        }
+      </div>
+
+      @if (database(); as db) {
+        <article class="sink-card">
+          <header>
+            <div><flow-icon name="database"/><b>关系型数据库</b></div>
+            @if (!locked()) { <button class="icon" title="移除数据库输出" (click)="removeSink('export_to_rdb')"><flow-icon name="close"/></button> }
+          </header>
+          <div class="query-grid">
+            <label>写入方式
+              <select class="search" [value]="db['method'] || 'upsert'" [disabled]="locked()" #method
+                (change)="setSink('export_to_rdb', 'method', method.value)">
+                <option value="upsert">存在则更新，否则插入</option>
+                <option value="insert">仅插入</option>
+              </select>
+            </label>
+            <label>数据源<input class="search" [value]="db['target_data_source'] || 'master'" [disabled]="locked()" #pool
+              (change)="setSink('export_to_rdb', 'target_data_source', pool.value)"></label>
+            <label>数据库<input class="search" [value]="db['target_schema']" [disabled]="locked()" #schema
+              (change)="setSink('export_to_rdb', 'target_schema', schema.value)"></label>
+            <label>表名<input class="search" [value]="db['target_table']" [disabled]="locked()" #table
+              (change)="setSink('export_to_rdb', 'target_table', table.value)"></label>
+          </div>
+          @if ((db['method'] || 'upsert') === 'upsert') {
+            <label>upsert 策略
+              <select class="search" [value]="rdbStrategy()" [disabled]="locked()" #strategy
+                (change)="setRdbStrategy(strategy.value)">
+                <option value="find_then_write">先查后写（兼容无唯一键）</option>
+                <option value="native">原生 upsert（依赖唯一键）</option>
+              </select>
+            </label>
+            @if (rdbStrategy() === 'native') {
+              <label>唯一键字段<input class="search" [value]="conflictFields()" [disabled]="locked()" #conflict
+                placeholder="唯一索引列，多个字段用逗号分隔" (change)="setConflictFields(conflict.value)"></label>
+              <p class="micro">需要目标表存在对应唯一索引；MySQL 缺少唯一索引时会退化为普通插入。</p>
+            } @else {
+              <label>匹配字段<input class="search" [value]="matchFields()" [disabled]="locked()" #match
+                placeholder="id，多个字段用逗号分隔" (change)="setMatchFields(match.value)"></label>
+              <p class="micro">匹配字段会同时用于查询已有记录和更新条件。</p>
+              <label class="switch"><input type="checkbox" [checked]="db['transactional'] === true" [disabled]="locked()" #tx
+                (change)="setSink('export_to_rdb', 'transactional', tx.checked)">事务（仅保证原子性，不保证并发去重）</label>
+            }
+          }
+          <label class="switch"><input type="checkbox" [checked]="db['sql_log'] === true" [disabled]="locked()" #sqlLog
+            (change)="setSink('export_to_rdb', 'sql_log', sqlLog.checked)">记录执行 SQL</label>
+          @if (rdbStrategy() === 'find_then_write') {
+            <details class="micro-details">
+              <summary>高级：自定义 SQL</summary>
+              <label>查询已有记录<textarea rows="2" [value]="rdbSql('find_original')" [disabled]="locked()" #findSql
+                (change)="setRdbSql('find_original', findSql.value)"></textarea></label>
+              <label>更新记录<textarea rows="2" [value]="rdbSql('update')" [disabled]="locked()" #updateSql
+                (change)="setRdbSql('update', updateSql.value)"></textarea></label>
+              <label>插入记录<textarea rows="2" [value]="rdbSql('insert')" [disabled]="locked()" #insertSql
+                (change)="setRdbSql('insert', insertSql.value)"></textarea></label>
+            </details>
+          }
+        </article>
+      }
+
+      @if (queue(); as mq) {
+        <article class="sink-card">
+          <header>
+            <div><flow-icon name="server"/><b>消息队列</b></div>
+            @if (!locked()) { <button class="icon" title="移除消息队列输出" (click)="removeSink('export_to_mq')"><flow-icon name="close"/></button> }
+          </header>
+          <div class="query-grid">
+            <label>类型
+              <select class="search" [value]="mq['mq_type'] || 'kafka'" [disabled]="locked()" #kind
+                (change)="setSink('export_to_mq', 'mq_type', kind.value)">
+                <option value="kafka">Kafka</option><option value="rocket">RocketMQ</option>
+              </select>
+            </label>
+            <label>实例<input class="search" [value]="mq['mq_name']" [disabled]="locked()" #instance
+              (change)="setSink('export_to_mq', 'mq_name', instance.value)"></label>
+            <label>主题<input class="search" [value]="mq['topic']" [disabled]="locked()" #topic
+              (change)="setSink('export_to_mq', 'topic', topic.value)"></label>
+            <label>Tag<input class="search" [value]="mq['tag']" [disabled]="locked()" #tag
+              (change)="setSink('export_to_mq', 'tag', tag.value)"></label>
+          </div>
+          <details class="micro-details">
+            <summary>高级：消息内容表达式</summary>
+            <label>内容表达式<input class="search" [value]="mq['data']" [disabled]="locked()" #mqData
+              placeholder="默认发送当前节点输出" (change)="setSink('export_to_mq', 'data', mqData.value)"></label>
+          </details>
+        </article>
+      }
+
+      @if (http(); as web) {
+        <article class="sink-card">
+          <header>
+            <div><flow-icon name="arrow"/><b>HTTP 推送</b></div>
+            @if (!locked()) { <button class="icon" title="移除 HTTP 输出" (click)="removeSink('export_to_http')"><flow-icon name="close"/></button> }
+          </header>
+          <div class="query-grid">
+            <label class="wide-field">地址<input class="search" [value]="web['url']" [disabled]="locked()" #url
+              placeholder="https://example.com/api/orders" (change)="setSink('export_to_http', 'url', url.value)"></label>
+            <label>方法
+              <select class="search" [value]="web['method'] || 'POST'" [disabled]="locked()" #httpMethod
+                (change)="setSink('export_to_http', 'method', httpMethod.value)">
+                <option>POST</option><option>PUT</option><option>PATCH</option><option>GET</option><option>DELETE</option>
+              </select>
+            </label>
+            <label>内容类型<input class="search" [value]="web['content_type'] || 'application/json'" [disabled]="locked()" #contentType
+              (change)="setSink('export_to_http', 'content_type', contentType.value)"></label>
+            <label>超时 (ms)<input class="search" type="number" [value]="web['timeout_ms'] ?? 5000" [disabled]="locked()" #timeout
+              (change)="setSinkNumber('export_to_http', 'timeout_ms', timeout.value)"></label>
+          </div>
+          <details class="micro-details">
+            <summary>高级：请求头与请求体</summary>
+            <label>请求头 JSON<textarea rows="3" [value]="httpHeaders()" [disabled]="locked()" #headers
+              placeholder='&#123;"Authorization": "Bearer ..."&#125;' (change)="setHttpHeaders(headers.value)"></textarea></label>
+            <label>请求体表达式<input class="search" [value]="web['body']" [disabled]="locked()" #body
+              placeholder="默认发送当前节点输出" (change)="setSink('export_to_http', 'body', body.value)"></label>
+          </details>
+        </article>
+      }
+
+      @if (redis(); as cache) {
+        <article class="sink-card">
+          <header>
+            <div><flow-icon name="bolt"/><b>Redis</b></div>
+            @if (!locked()) { <button class="icon" title="移除 Redis 输出" (click)="removeSink('export_to_redis')"><flow-icon name="close"/></button> }
+          </header>
+          <div class="query-grid">
+            <label>Key<input class="search" [value]="cache['key']" [disabled]="locked()" #redisKey
+              placeholder="order:$&#123;[id]&#125;" (change)="setSink('export_to_redis', 'key', redisKey.value)"></label>
+            <label>命令
+              <select class="search" [value]="cache['command'] || 'set'" [disabled]="locked()" #command
+                (change)="setSink('export_to_redis', 'command', command.value)">
+                <option value="set">SET</option><option value="publish">PUBLISH</option>
+                <option value="lpush">LPUSH</option><option value="rpush">RPUSH</option>
+              </select>
+            </label>
+            <label>过期秒数<input class="search" type="number" [value]="cache['expire_seconds'] ?? ''" [disabled]="locked()" #expire
+              (change)="setSinkNumber('export_to_redis', 'expire_seconds', expire.value)"></label>
+          </div>
+          <details class="micro-details">
+            <summary>高级：值表达式</summary>
+            <label>值表达式<input class="search" [value]="cache['value']" [disabled]="locked()" #redisValue
+              placeholder="默认写入当前节点输出" (change)="setSink('export_to_redis', 'value', redisValue.value)"></label>
+          </details>
+        </article>
+      }
+
+      @if (!database() && !queue() && !http() && !redis()) {
+        <p class="micro">当前节点没有输出目标，只会把数据传给下一个节点。</p>
+      }
+    </section>
+
+    <details class="advanced-panel">
+      <summary><b>高级逻辑</b><span>复杂条件分支、附加表达式与执行顺序</span></summary>
+      <div class="advanced-body">
+        <p class="micro">只有可视化表单无法表达的复杂逻辑才需要填写这里，内容使用 SpEL / JSON。</p>
+        <label>附加表达式（JSON 字符串数组）
+          <textarea rows="3" [value]="advancedValue('additional_expression')" [disabled]="locked()" #additional
+            (change)="setAdvancedJson('additional_expression', additional.value)"></textarea>
+        </label>
+        <label>条件表达式（JSON）
+          <textarea rows="4" [value]="advancedValue('conditional_expression')" [disabled]="locked()" #conditional
+            (change)="setAdvancedJson('conditional_expression', conditional.value)"></textarea>
+        </label>
+        <label>执行顺序（逗号分隔）
+          <input class="search" [value]="orderText()" [disabled]="locked()" #order
+            placeholder="eval_context, filter, simple_convert, export_to_rdb" (change)="setOrder(order.value)">
+        </label>
+        @if (advancedError()) { <p class="error">{{advancedError()}}</p> }
+        @if (unknownKeys().length) {
+          <p class="micro">其他配置需在“高级 JSON”中编辑：{{unknownKeys().join('、')}}</p>
+        }
+      </div>
+    </details>
+
+    @if (warning()) { <p class="error">{{warning()}}</p> }
+    </div>
+  </aside>
+} @else {
+  <aside class="inspector empty-inspector">
+    <div class="empty">当前数据流没有处理节点
+      @if (!locked()) { <button class="text" (click)="add()"><flow-icon name="plus"/>添加第一个节点</button> }
+    </div>
+  </aside>
+}

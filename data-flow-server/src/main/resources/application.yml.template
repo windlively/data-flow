@@ -20,15 +20,15 @@ spring:
   data:
     mongodb:
       uri: mongodb://data-flow:123456@127.0.0.1:27017/data-flow
-  redis:
-    port: 6380
-    password: 123456
-    lettuce:
-      pool:
-        max-idle: 8
-        min-idle: 1
-        max-active: 10
-    host: 127.0.0.1
+    redis:
+      port: 6380
+      password: 123456
+      lettuce:
+        pool:
+          max-idle: 8
+          min-idle: 1
+          max-active: 10
+      host: 127.0.0.1
 server:
   servlet:
     context-path: /data-flow
@@ -91,6 +91,13 @@ data-flow:
           - example
           - spider_weibo
         ack-mode: MANUAL
+    # 消费重试与死信: 未配置 dlq-topic 时失败批次不提交 offset, 由 Kafka 重新投递
+    ingest:
+      max-attempts: 3
+      backoff-millis: 200
+      # dlq-topic: canal_dead_letter
+      # dlq-properties:
+      #   bootstrap-servers: localhost:9092
     enable-http-invoke: true
     kafka-msg:
       json-msg-convert-config:

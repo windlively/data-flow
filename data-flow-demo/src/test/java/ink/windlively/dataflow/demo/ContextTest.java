@@ -12,7 +12,10 @@ import org.springframework.expression.spel.support.StandardEvaluationContext;
 import java.util.HashMap;
 import java.util.Map;
 
-@SpringBootTest(properties = "spring.profiles.active=FAT")
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+@SpringBootTest(properties = "spring.profiles.active=FAT",
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Slf4j
 public class ContextTest {
 
@@ -28,8 +31,9 @@ public class ContextTest {
         map.put("b", m2);
         StandardEvaluationContext context = expressionService.evaluationContext();
         context.setRootObject(map);
-        Object o = expressionService.executeExpression("[aa][o]");
-        log.info("result: {}",o);
+        Object o = expressionService.executeExpression("[b][t1]");
+        log.info("result: {}", o);
+        assertNotNull(o);
     }
 
     @Autowired

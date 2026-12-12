@@ -1,0 +1,54 @@
+<div class="heading">
+  <h2>{{data.readOnly ? '查看配置' : data.flow ? '编辑配置' : '设计草稿'}}</h2>
+  <div class="actions">
+    @if (!data.readOnly) {
+      <label><input type="checkbox" [checked]="locked" [disabled]="busy" (change)="toggleLock()"> 只读</label>
+    }
+    <div class="segments">
+      <button [attr.aria-pressed]="!jsonMode" (click)="setMode(false)" [disabled]="busy"><flow-icon name="topology"/>可视化设计</button>
+      <button [attr.aria-pressed]="jsonMode" (click)="setMode(true)" [disabled]="busy" title="只有复杂表达式或结构无法用表单表达时才需要"><flow-icon name="code"/>高级 JSON</button>
+    </div>
+    <button class="icon" (click)="close()" [disabled]="busy" aria-label="关闭"><flow-icon name="close"/></button>
+  </div>
+</div>
+<div class="metadata">
+  @for (field of fields; track field.key) {
+    <label>{{field.label}}
+      <input class="search" [attr.list]="field.key" [value]="metadata?.[field.key] ?? ''" #input
+             [disabled]="!metadata || busy || locked || data.readOnly || (field.key === '_id' && !!data.flow)"
+             (change)="changeField(field.key, input.value)">
+      <datalist [id]="field.key">
+        @for (value of field.values; track value) { <option [value]="value"></option> }
+      </datalist>
+    </label>
+  }
+</div>
+@if (jsonMode) {
+  <p class="editor-hint">高级 JSON 用于表单无法表达的复杂 SpEL、SQL 或结构；常规过滤、字段映射和输出请使用可视化设计。</p>
+  <ngx-monaco-editor [options]="options" (onInit)="initEditor($event)" [ngModel]="editorContent"
+                     (ngModelChange)="onEdit($event)" />
+} @else if (metadata) {
+  <node-designer [nodes]="metadata.node_list" [locked]="data.readOnly || busy || locked" (changed)="changeField('node_list', $event)"/>
+}
+@if (error) { <p class="error" role="alert">{{error}}</p> }
+<footer>
+  <div class="actions">
+    @if (!data.readOnly) {
+      <input type="file" accept=".json,application/json" hidden #file (change)="importFile(file)">
+      <button [disabled]="busy || locked" (click)="file.click()"><flow-icon name="upload"/>导入</button>
+    }
+    <button [disabled]="!metadata || busy" (click)="metadata && download(metadata)"><flow-icon name="download"/>导出</button>
+    @if (validated && !error) { <span role="status">配置校验通过</span> }
+  </div>
+  <div class="actions">
+    <button (click)="validate()" [disabled]="busy">校验配置</button>
+    @if (data.readOnly) {
+      <button class="primary" (click)="copy()" [disabled]="busy"><flow-icon name="copy"/>复制为草稿</button>
+    } @else {
+      <button [class.primary]="app.state.readOnly()" (click)="stash()" [disabled]="busy">暂存草稿</button>
+      @if (!app.state.readOnly() && app.loaded()) {
+        <button class="primary" (click)="validate(true)" [disabled]="busy || locked">保存配置</button>
+      }
+    }
+  </div>
+</footer>

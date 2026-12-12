@@ -8,10 +8,12 @@ import com.google.gson.reflect.TypeToken;
 import ink.windlively.dataflow.core.DataRouter;
 import ink.windlively.dataflow.core.SourceEntity;
 import ink.windlively.dataflow.core.SpringELExpressionService;
-import ink.windlively.dataflow.server.canal.ByteArrayCanalMessageConverter;
-import ink.windlively.dataflow.server.canal.CanalMessageToSourceEntityConverter;
-import ink.windlively.dataflow.server.entity.DefaultServerConfig;
-import ink.windlively.dataflow.server.entity.OGGMessage;
+import ink.windlively.dataflow.core.ingest.DeadLetterPublisher;
+import ink.windlively.dataflow.core.ingest.RetryPolicy;
+import ink.windlively.dataflow.server.ingest.ByteArrayCanalMessageConverter;
+import ink.windlively.dataflow.server.ingest.CanalMessageToSourceEntityConverter;
+import ink.windlively.dataflow.server.runtime.DefaultServerConfig;
+import ink.windlively.dataflow.core.message.OGGMessage;
 import ink.windlively.dataflow.util.converter.JSONStringToOGGMessageConverter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -19,11 +21,13 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.MDC;
 import org.springframework.kafka.listener.BatchAcknowledgingMessageListener;
 import org.springframework.kafka.support.Acknowledgment;
+import org.springframework.lang.Nullable;
 import org.springframework.util.Assert;
 
-import javax.annotation.PostConstruct;
+import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static ink.windlively.dataflow.util.GeneralTools.shortTraceId;
@@ -38,73 +42,106 @@ public class RealTimeDataConsumer implements BatchAcknowledgingMessageListener<L
 
     private final SpringELExpressionService expressionService;
 
-    private Map<String, List<String>> listenTable;
+    private final RetryPolicy retryPolicy;
+
+    @Nullable
+    private final DeadLetterPublisher deadLetterPublisher;
+
+    private List<TableFilter> tableFilters;
+
+    private record TableFilter(Pattern schema, List<Pattern> tables) {
+    }
 
     public RealTimeDataConsumer(DefaultServerConfig defaultServerConfig,
                                 DataRouter dataRouter,
-                                SpringELExpressionService expressionService) {
+                                SpringELExpressionService expressionService,
+                                RetryPolicy retryPolicy,
+                                @Nullable DeadLetterPublisher deadLetterPublisher) {
         this.defaultServerConfig = defaultServerConfig;
         this.dataRouter = dataRouter;
         this.expressionService = expressionService;
+        this.retryPolicy = retryPolicy;
+        this.deadLetterPublisher = deadLetterPublisher;
     }
 
     @PostConstruct
     public void init() {
-        //noinspection unchecked
-        listenTable =
-                defaultServerConfig
-                        .getListenTableConfig()
-                        .stream()
-                        .collect(Collectors.toMap(m -> (String) m.get("schema"), m -> new ArrayList<>(((Map<Object, String>) m.get("tables")).values())));
+        tableFilters = defaultServerConfig.getListenTableConfig().stream()
+                .filter(table -> table.getSchema() != null)
+                .map(table -> new TableFilter(
+                        Pattern.compile(table.getSchema()),
+                        Optional.ofNullable(table.getTables()).orElse(List.of()).stream()
+                                .map(Pattern::compile)
+                                .toList()))
+                .toList();
     }
 
     @Override
     public void onMessage(List<ConsumerRecord<Long, byte[]>> list, Acknowledgment acknowledgment) {
-        try {
-            for (ConsumerRecord<Long, byte[]> record : list) {
-                long offset = record.offset();
-                MDC.put("traceId", shortTraceId());
-                log.info("consume record offset: {}", offset);
-                convert(record.value())
-                        .stream()
-                        .filter(sourceEntity -> {
-
-                            // 正则表达式匹配库名
-                            List<String> listenTableNames = listenTable.entrySet()
-                                    .stream()
-                                    .filter(e -> sourceEntity.getSchema().matches(e.getKey()))
-                                    .map(Map.Entry::getValue)
-                                    .flatMap(Collection::stream)
-                                    .collect(Collectors.toList());
-
-                            String schemaName = sourceEntity.getSchema();
-                            String tableName = sourceEntity.getName();
-
-                            if (listenTableNames.isEmpty()) {
-                                log.debug("business entity: {} not in schema {}", sourceEntity, listenTable.keySet().toString());
-                                return false;
-                            }
-
-                            if (listenTableNames.stream().noneMatch(tableName::matches)) {
-                                log.debug("business entity: {} not match schema {} and regs {}", sourceEntity, schemaName, listenTable.get(schemaName).toString());
-                                return false;
-                            }
-                            return true;
-                        })
-                        .forEach(sourceEntity -> {
-                            try {
-                                dataRouter.routeAndProcess(sourceEntity);
-                            } catch (Exception e) {
-                                log.error(e.getMessage(), e);
-                            }
-                        });
-            }
-            acknowledgment.acknowledge();
-        } catch (Throwable ex) {
-            log.error(ex.toString(), ex);
-            ex.printStackTrace();
+        for (ConsumerRecord<Long, byte[]> record : list) {
+            processWithRetry(record);
         }
+        acknowledgment.acknowledge();
+    }
 
+    private void processWithRetry(ConsumerRecord<Long, byte[]> record) {
+        MDC.put("traceId", shortTraceId());
+        try {
+            retryPolicy.run(() -> process(record));
+            log.info("consume record offset: {}", record.offset());
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("interrupted while processing offset " + record.offset(), ex);
+        } catch (Exception ex) {
+            publishDeadLetter(record, ex);
+        } finally {
+            MDC.remove("traceId");
+        }
+    }
+
+    private void process(ConsumerRecord<Long, byte[]> record) throws Exception {
+        for (SourceEntity sourceEntity : convert(record.value())) {
+            if (accept(sourceEntity)) {
+                dataRouter.routeAndProcessStrict(sourceEntity);
+            }
+        }
+    }
+
+    private boolean accept(SourceEntity sourceEntity) {
+        if (sourceEntity.getSchema() == null || sourceEntity.getName() == null) {
+            return false;
+        }
+        for (TableFilter filter : tableFilters) {
+            if (!filter.schema().matcher(sourceEntity.getSchema()).matches()) {
+                continue;
+            }
+            if (filter.tables().stream().anyMatch(table -> table.matcher(sourceEntity.getName()).matches())) {
+                return true;
+            }
+        }
+        log.debug("business entity: {} not in listen table config", sourceEntity);
+        return false;
+    }
+
+    private void publishDeadLetter(ConsumerRecord<Long, byte[]> record, Exception failure) {
+        if (deadLetterPublisher == null) {
+            throw new IllegalStateException(String.format(
+                    "offset %d failed after %d attempt(s) and no dead letter publisher is configured",
+                    record.offset(), retryPolicy.maxAttempts()), failure);
+        }
+        byte[] key = record.key() == null ? null : String.valueOf(record.key()).getBytes(StandardCharsets.UTF_8);
+        try {
+            deadLetterPublisher.publish(key, record.value(), failure);
+            log.error("offset {} moved to dead letter topic after {} attempt(s)",
+                    record.offset(), retryPolicy.maxAttempts(), failure);
+        } catch (Exception dlqFailure) {
+            if (dlqFailure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            dlqFailure.addSuppressed(failure);
+            throw new IllegalStateException("cannot publish failed offset " + record.offset()
+                    + " to dead letter topic", dlqFailure);
+        }
     }
 
     private final ByteArrayCanalMessageConverter byteArrayCanalMessageConverter = new ByteArrayCanalMessageConverter();
