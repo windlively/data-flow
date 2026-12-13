@@ -1,5 +1,5 @@
 import {DatePipe, DecimalPipe} from '@angular/common';
-import {Component, computed, inject, signal} from '@angular/core';
+import {Component, computed, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {NgxEchartsDirective, provideEchartsCore} from 'ngx-echarts';
 import type {EChartsOption} from 'echarts';
@@ -135,6 +135,7 @@ function trends(samples: Sample[], dark: boolean): EChartsOption {
   imports: [DatePipe, DecimalPipe, RouterLink, NgxEchartsDirective, ExecutionTableComponent, IconComponent],
   providers: [provideEchartsCore({echarts: () => import('../monitor/charts')})],
   templateUrl: './overview.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './overview.component.css'
 })
 export class OverviewComponent {

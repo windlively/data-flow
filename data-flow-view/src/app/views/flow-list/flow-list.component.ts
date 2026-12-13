@@ -1,4 +1,4 @@
-import {Component, computed, inject, linkedSignal, signal} from '@angular/core';
+import {Component, computed, inject, linkedSignal, signal, ChangeDetectionStrategy} from '@angular/core';
 import {JsonPipe} from '@angular/common';
 import {ActivatedRoute, Router, RouterLink} from '@angular/router';
 import {toSignal} from '@angular/core/rxjs-interop';
@@ -120,6 +120,7 @@ function layout(group: FlowGroup): TopoGroup {
   selector: 'app-flow-list',
   imports: [JsonPipe, IconComponent, RouterLink],
   templateUrl: './flow-list.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './flow-list.component.css'
 })
 export class FlowListComponent {

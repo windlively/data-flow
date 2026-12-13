@@ -1,4 +1,4 @@
-import {Component, computed, HostListener, inject, OnInit, signal} from '@angular/core';
+import {Component, computed, HostListener, inject, OnInit, signal, ChangeDetectionStrategy} from '@angular/core';
 import {Router, RouterLink, RouterLinkActive, RouterOutlet} from '@angular/router';
 import {MatDialog, MatDialogClose} from '@angular/material/dialog';
 import {AppService} from './service/app.service';
@@ -33,6 +33,7 @@ const navigation: {path: string; label: string; icon: IconName; group?: string}[
         </a>
       } @empty { <div class="empty">未找到匹配项</div> }
     </div>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .palette { padding: 14px; overflow: auto; }
     label { padding: 5px 8px 14px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
@@ -71,6 +72,7 @@ class SearchDialog {
   selector: 'app-root',
   imports: [RouterLink, RouterLinkActive, RouterOutlet, IconComponent],
   templateUrl: './app.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.component.css'
 })
 export class AppComponent implements OnInit {

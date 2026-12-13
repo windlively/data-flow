@@ -1,4 +1,4 @@
-import {Component, inject, OnInit, signal} from '@angular/core';
+import {Component, inject, OnInit, signal, ChangeDetectionStrategy} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {AppService} from '../../service/app.service';
 import {IconComponent} from '../../icon.component';
@@ -40,6 +40,7 @@ import {ConnectorCatalog} from '../../model/connector';
       </div>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
     .panel-head h2 { display: flex; align-items: center; gap: 8px; }

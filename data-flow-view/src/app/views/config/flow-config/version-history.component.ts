@@ -1,5 +1,5 @@
 import {DatePipe, JsonPipe} from '@angular/common';
-import {Component, inject, signal} from '@angular/core';
+import {Component, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {MAT_DIALOG_DATA, MatDialog, MatDialogClose} from '@angular/material/dialog';
 import {ConfirmDialogComponent} from '../../../dialog/confirm-dialog.component';
@@ -53,6 +53,7 @@ interface Version {
       </div>
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     :host { display:block; max-height:88dvh; overflow:auto; }
     .dialog-body { padding:22px; overflow-wrap:anywhere; }

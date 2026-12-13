@@ -1,5 +1,5 @@
 import type {editor} from 'monaco-editor';
-import {Component, effect, HostListener, inject} from '@angular/core';
+import {Component, effect, HostListener, inject, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {HttpClient} from '@angular/common/http';
 import {MAT_DIALOG_DATA, MatDialog, MatDialogRef} from '@angular/material/dialog';
@@ -50,6 +50,7 @@ export function exportFlow(flow: FlowConfig) {
   imports: [FormsModule, EditorComponent, IconComponent, NodeDesignerComponent],
   providers: [{provide: NGX_MONACO_EDITOR_CONFIG, useValue: {baseUrl: location.origin + '/assets/monaco/min/vs'}}],
   templateUrl: './flow-config-edit-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './flow-config-edit-dialog.component.css'
 })
 export class FlowConfigEditDialogComponent {
@@ -60,7 +61,7 @@ export class FlowConfigEditDialogComponent {
   private readonly dialog = inject(MatDialog);
   private readonly http = inject(HttpClient);
   private readonly theme = inject(ThemeService);
-  readonly options = {
+  readonly options: editor.IStandaloneEditorConstructionOptions = {
     language: 'json', automaticLayout: true, formatOnPaste: true,
     minimap: {enabled: false}, readOnly: this.data.readOnly, wordWrap: 'on'
   };

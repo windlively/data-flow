@@ -1,4 +1,4 @@
-import {Component, Input} from '@angular/core';
+import {Component, Input, ChangeDetectionStrategy} from '@angular/core';
 
 const paths = {
   overview: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -47,6 +47,7 @@ export type IconName = keyof typeof paths;
   selector: 'flow-icon',
   template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path [attr.d]="paths[name]" /></svg>`,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [':host {display:inline-flex; width:18px; height:18px; flex:none} svg {width:100%;height:100%}']
 })
 export class IconComponent {

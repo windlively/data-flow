@@ -1,4 +1,4 @@
-import {AfterViewInit, Component, effect, inject, ViewChild} from '@angular/core';
+import {AfterViewInit, Component, effect, inject, ViewChild, ChangeDetectionStrategy} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {SelectionModel} from '@angular/cdk/collections';
 import {MatDialog} from '@angular/material/dialog';
@@ -29,6 +29,7 @@ function paginatorLabels(): MatPaginatorIntl {
   selector: 'app-flow-config',
   imports: [RouterLink, MatTableModule, MatSortModule, MatPaginatorModule],
   templateUrl: './flow-config.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './flow-config.component.css'
 })
 export class FlowConfigComponent implements AfterViewInit {

@@ -1,4 +1,4 @@
-import {Component, computed, inject, Input, OnDestroy, OnChanges} from '@angular/core';
+import {Component, computed, inject, Input, OnDestroy, OnChanges, ChangeDetectionStrategy} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {defer, repeat, retry, Subscription, timer} from 'rxjs';
 import {webSocket} from 'rxjs/webSocket';
@@ -92,6 +92,7 @@ function bars(...counts: Counts[]): EChartsOption {
       </div>
     } @else if (emptyData) { <div class="panel empty">暂无消费记录</div> }
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .status { color: var(--muted); margin: 0 0 14px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
     .metrics, .charts { display: grid; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }

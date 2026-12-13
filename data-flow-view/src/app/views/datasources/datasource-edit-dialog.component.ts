@@ -1,4 +1,4 @@
-import {Component, inject, signal} from '@angular/core';
+import {Component, inject, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {HttpClient} from '@angular/common/http';
 import {MAT_DIALOG_DATA, MatDialogRef} from '@angular/material/dialog';
@@ -33,6 +33,7 @@ const NAME_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
   selector: 'app-datasource-edit-dialog',
   imports: [FormsModule, IconComponent],
   templateUrl: './datasource-edit-dialog.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './datasource-edit-dialog.component.css'
 })
 export class DatasourceEditDialogComponent {

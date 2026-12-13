@@ -1,5 +1,5 @@
 import {DatePipe, DecimalPipe} from '@angular/common';
-import {Component, inject, input} from '@angular/core';
+import {Component, inject, input, ChangeDetectionStrategy} from '@angular/core';
 import {MAT_DIALOG_DATA, MatDialog, MatDialogClose} from '@angular/material/dialog';
 import {RouterLink} from '@angular/router';
 import {Execution, outcomes} from '../../model/execution';
@@ -8,6 +8,7 @@ import {IconComponent} from '../../icon.component';
 @Component({
   imports: [DatePipe, DecimalPipe, RouterLink, MatDialogClose, IconComponent],
   styleUrl: './execution-table.component.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <section class="dialog-body">
       <div class="heading"><h2>执行详情</h2>
@@ -35,7 +36,7 @@ import {IconComponent} from '../../icon.component';
       } @empty { <p>本次执行未记录节点信息</p> }
       <div class="actions">
         <a class="btn" mat-dialog-close routerLink="/flow-list"
-           [queryParams]="{flow:row.flow, node:problem?.node, step:problem?.resolver}">
+           [queryParams]="{flow:row.flow, node:$safeNavigationMigration(problem?.node), step:$safeNavigationMigration(problem?.resolver)}">
            {{problem?.resolver ? '定位异常步骤' : '查看拓扑'}}</a>
         <a class="btn" mat-dialog-close routerLink="/executions" [queryParams]="{q:row.traceId}">同一链路的执行</a>
       </div>
@@ -52,6 +53,7 @@ class ExecutionDetail {
   selector: 'execution-table',
   imports: [DatePipe, DecimalPipe, IconComponent],
   styleUrl: './execution-table.component.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="scroll">
       <table>

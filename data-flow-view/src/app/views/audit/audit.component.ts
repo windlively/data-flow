@@ -1,5 +1,5 @@
 import {DatePipe} from '@angular/common';
-import {Component, computed, inject, OnInit, signal} from '@angular/core';
+import {Component, computed, inject, OnInit, signal, ChangeDetectionStrategy} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {AppService} from '../../service/app.service';
 import {AuditEntry} from '../../model/audit';
@@ -40,6 +40,7 @@ import {AuditEntry} from '../../model/audit';
       @if (!rows().length) { <div class="empty">{{loading() ? '正在加载…' : query() ? '没有匹配的审计记录' : '暂无审计记录'}}</div> }
     </section>
   `,
+  changeDetection: ChangeDetectionStrategy.Eager,
   styles: [`
     .scroll { overflow: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }

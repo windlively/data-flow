@@ -1,6 +1,6 @@
 import {DatePipe, DecimalPipe} from '@angular/common';
 import {HttpClient} from '@angular/common/http';
-import {Component, computed, HostListener, inject, OnInit, signal} from '@angular/core';
+import {Component, computed, HostListener, inject, OnInit, signal, ChangeDetectionStrategy} from '@angular/core';
 import {RouterLink} from '@angular/router';
 import {catchError, forkJoin, of} from 'rxjs';
 import {IconComponent} from '../../icon.component';
@@ -96,6 +96,7 @@ function buildPulse(samples: Sample[]): PulseColumn[] {
   selector: 'app-dashboard',
   imports: [DatePipe, DecimalPipe, RouterLink, IconComponent],
   templateUrl: './dashboard.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './dashboard.component.css'
 })
 export class DashboardComponent implements OnInit {

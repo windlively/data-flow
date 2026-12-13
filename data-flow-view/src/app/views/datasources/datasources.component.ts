@@ -1,5 +1,5 @@
 import {DatePipe} from '@angular/common';
-import {Component, computed, inject, OnInit, signal} from '@angular/core';
+import {Component, computed, inject, OnInit, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {HttpClient} from '@angular/common/http';
 import {MatDialog} from '@angular/material/dialog';
@@ -23,6 +23,7 @@ type StatusTone = 'ok' | 'off' | 'fail';
   selector: 'app-datasources',
   imports: [FormsModule, DatePipe, IconComponent],
   templateUrl: './datasources.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './datasources.component.css'
 })
 export class DatasourcesComponent implements OnInit {

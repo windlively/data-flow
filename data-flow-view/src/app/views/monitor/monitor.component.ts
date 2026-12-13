@@ -1,4 +1,4 @@
-import {Component, inject, OnInit} from '@angular/core';
+import {Component, inject, OnInit, ChangeDetectionStrategy} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {forkJoin} from 'rxjs';
 import {provideEchartsCore} from 'ngx-echarts';
@@ -10,6 +10,7 @@ import {AppService} from '../../service/app.service';
   imports: [StatisticsTemplateComponent],
   providers: [provideEchartsCore({echarts: () => import('./charts')})],
   styleUrl: './monitor.component.css',
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './monitor.component.html'
 })
 export class MonitorComponent implements OnInit {

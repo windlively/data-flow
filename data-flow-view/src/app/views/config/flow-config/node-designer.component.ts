@@ -1,4 +1,4 @@
-import {Component, computed, effect, ElementRef, inject, input, output, signal} from '@angular/core';
+import {Component, computed, effect, ElementRef, inject, input, output, signal, ChangeDetectionStrategy} from '@angular/core';
 import {FlowNode, newNode} from '../../../model/flow-config';
 import {resolverSteps} from '../../../model/flow-steps';
 import {IconComponent} from '../../../icon.component';
@@ -25,6 +25,7 @@ interface LookupRow {
   selector: 'node-designer',
   imports: [IconComponent],
   templateUrl: './node-designer.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './node-designer.component.css'
 })
 export class NodeDesignerComponent {
